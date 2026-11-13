@@ -19,10 +19,10 @@ Comandos: build = xcodebuild -scheme Stats -destination 'platform=macOS' -config
 ## Task 2: Arnes de pruebas para presets
 **Description:** Extender Kit/scripts/run-smc-tests.py para compilar y correr Tests/Presets.swift junto con Modules/Sensors/presets.swift (esqueleto vacio).
 **Acceptance criteria:**
-- [ ] make test-smc corre las pruebas de SMC existentes y la nueva
-- [ ] Una prueba que falla a proposito hace fallar make test-smc
+- [x] make test-smc corre las pruebas de SMC existentes y la nueva
+- [x] Una prueba que falla a proposito hace fallar make test-smc
 **Verification:**
-- [ ] Tests pass: make test-smc
+- [x] Tests pass: make test-smc (76 + 90 SMC, 1 presets)
 **Dependencies:** T1
 **Files likely touched:** Kit/scripts/run-smc-tests.py, Tests/Presets.swift, Modules/Sensors/presets.swift
 **Estimated scope:** S

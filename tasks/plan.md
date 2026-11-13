@@ -26,7 +26,7 @@ elegibles desde el popup de la barra de menu, con salvaguarda termica (sube al m
 
 ### Fase 1: Base y riesgo (fallar rapido)
 - [x] T1: Spike del helper en macOS 27.2. Resultado 2026-11-13: build Debug firmado con Apple Development (equipo de Sam); Stats oficial a la Papelera y fork en /Applications; helper registrado con SMAppService sin EPERM y corriendo; conexion XPC aceptada; Sam movio un ventilador en Manual y volvio a Automatico
-- [ ] T2: Arnes de pruebas para Tests/Presets.swift
+- [x] T2: Arnes de pruebas para Tests/Presets.swift (presets.swift se copia como PresetsUnderTest.swift: con disco sin mayusculas, presets.o y Presets.o chocan)
 ### Checkpoint 1: helper funciona en el M4 Pro; make test-smc verde con la prueba nueva
 
 ### Fase 2: Camino principal

@@ -2,7 +2,8 @@
 """Run: python3 Kit/scripts/run-smc-tests.py (macOS, Xcode, Python 3).
 
 Runs Tests/SMC.swift against both architecture branches with fake IOKit and
-sleep calls, plus helper lifecycle tests with fake XPC and service operations.
+sleep calls, plus helper lifecycle tests with fake XPC and service operations,
+plus Tests/Presets.swift against the pure-logic Modules/Sensors/presets.swift.
 Production source is unchanged; temporary build files are removed.
 This standalone suite is independent of the existing Xcode Tests target.
 """
@@ -64,7 +65,15 @@ def helper_source():
             "final class TestSMCHelper: HelperClientFixture {\n" + methods + "\n}\n")
 
 
-def run():
+def test_names(path):
+    names = re.findall(r"^    func (test\w+)\(\)", path.read_text(), re.MULTILINE)
+    if not names or len(names) != len(set(names)):
+        raise RuntimeError(f"Missing or duplicate tests in {path.name}")
+    return names
+
+
+def compile_and_run(build, env, label, suite, count, sources, flags=()):
+    """Build one XCTest executable from loose sources and require all tests to run and pass."""
     platform = Path(subprocess.check_output(
         ["xcrun", "--sdk", "macosx", "--show-sdk-platform-path"], text=True).strip())
     frameworks = platform / "Developer/Library/Frameworks"
@@ -72,6 +81,27 @@ def run():
     libraries = platform / "Developer/usr/lib"
     if not (frameworks / "XCTest.framework").exists():
         raise RuntimeError("XCTest requires a full Xcode installation selected with xcode-select")
+    # Top-level code is only allowed in a file named main.swift.
+    (build / label).mkdir()
+    main = build / label / "main.swift"
+    main.write_text(
+        "import XCTest\nimport Darwin\n"
+        f"let suite = {suite}.defaultTestSuite\nsuite.run()\n"
+        f"exit(suite.testRun?.hasSucceeded == true && suite.testRun?.executionCount == {count} ? 0 : 1)\n"
+    )
+    executable = build / label / "tests"
+    command = ["xcrun", "swiftc", "-swift-version", "5", "-g",
+               "-module-cache-path", str(build / "cache"),
+               "-I", str(libraries), "-L", str(libraries),
+               "-Xlinker", "-rpath", "-Xlinker", str(libraries),
+               "-F", str(frameworks), "-Xlinker", "-rpath", "-Xlinker", str(frameworks),
+               "-Xlinker", "-rpath", "-Xlinker", str(private_frameworks), *flags,
+               *[str(path) for path in sources], str(main), "-o", str(executable)]
+    subprocess.run(command, check=True, env=env, timeout=180)
+    subprocess.run([str(executable)], check=True, env=env, timeout=60)
+
+
+def run():
     source = (ROOT / "SMC/smc.swift").read_text()
     # Keep production algorithms and connection lifecycle intact. Only redirect
     # OS calls in a disposable copy; never compile the live driver into tests.
@@ -82,10 +112,8 @@ def run():
     source = source.replace("#if arch(arm64)", "#if TEST_ARM64")
     if re.search(r"\b(?:" + "|".join(BOUNDARIES) + r")\s*\(", source):
         raise RuntimeError("An unmocked OS call remains")
-    tests = (TESTS / "SMC.swift").read_text()
-    names = re.findall(r"^    func (test\w+)\(\)", tests, re.MULTILINE)
-    if not names or len(names) != len(set(names)):
-        raise RuntimeError("Missing or duplicate tests")
+    names = test_names(TESTS / "SMC.swift")
+    presets = test_names(TESTS / "Presets.swift")
     with tempfile.TemporaryDirectory(prefix="stats-smc-tests-") as directory:
         build = Path(directory)
         (build / "SMCUnderTest.swift").write_text(source)
@@ -94,27 +122,20 @@ def run():
         for branch in ("intel", "arm64"):
             selected = [n for n in names if not n.startswith(
                 "testARM" if branch == "intel" else "testIntel")]
-            (build / "main.swift").write_text(
-                "import XCTest\nimport Darwin\n"
-                "let suite = SMCTests.defaultTestSuite\nsuite.run()\n"
-                f"exit(suite.testRun?.hasSucceeded == true && suite.testRun?.executionCount == {len(selected)} ? 0 : 1)\n"
-            )
             print(f"\nRunning {len(selected)} SMC tests: {branch} branch", flush=True)
-            executable = build / branch
-            command = ["xcrun", "swiftc", "-swift-version", "5", "-g",
-                       "-module-cache-path", str(build / "cache"),
-                       "-I", str(libraries), "-L", str(libraries),
-                       "-Xlinker", "-rpath", "-Xlinker", str(libraries),
-                       "-F", str(frameworks), "-Xlinker", "-rpath", "-Xlinker", str(frameworks),
-                       "-Xlinker", "-rpath", "-Xlinker", str(private_frameworks)]
-            if branch == "arm64":
-                command += ["-D", "TEST_ARM64"]
-            command += [str(build / "SMCUnderTest.swift"), str(build / "HelperUnderTest.swift"),
-                        str(ROOT / "SMC/Helper/protocol.swift"),
-                        str(TESTS / "SMC.swift"), str(build / "main.swift"),
-                        "-o", str(executable)]
-            subprocess.run(command, check=True, env=env, timeout=180)
-            subprocess.run([str(executable)], check=True, env=env, timeout=60)
+            compile_and_run(build, env, branch, "SMCTests", len(selected), (
+                build / "SMCUnderTest.swift", build / "HelperUnderTest.swift",
+                ROOT / "SMC/Helper/protocol.swift", TESTS / "SMC.swift",
+            ), ("-D", "TEST_ARM64") if branch == "arm64" else ())
+        # Presets are pure logic: compile the whole production file, no extraction.
+        # Copied under another name: presets.swift and Presets.swift would share
+        # an object file on a case-insensitive disk.
+        (build / "PresetsUnderTest.swift").write_text(
+            (ROOT / "Modules/Sensors/presets.swift").read_text())
+        print(f"\nRunning {len(presets)} preset tests", flush=True)
+        compile_and_run(build, env, "presets", "PresetsTests", len(presets), (
+            build / "PresetsUnderTest.swift", TESTS / "Presets.swift",
+        ))
 
 
 if __name__ == "__main__":

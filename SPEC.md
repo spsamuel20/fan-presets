@@ -12,11 +12,11 @@ App de barra de menu para Mac (Apple Silicon, probada en M4 Pro, macOS 27.2) que
 Usuario: Sam. Distribucion: ver Open Questions (hay una contradiccion).
 
 ## Requirements
-- P0: Presets con nombre; cada uno guarda un porcentaje (0-100) del rango [min,max] de CADA ventilador.
+- P0: Presets con nombre; cada uno guarda un porcentaje base (0-100) del rango [min,max] que aplica a todos los ventiladores, mas ajustes opcionales por id de ventilador. Un ventilador sin ajuste usa el porcentaje base.
 - P0: Preset "Automatico" siempre presente, no se puede borrar (devuelve el control a macOS).
 - P0: Elegir preset desde el popup del widget de Sensores (barra de menu).
 - P0: Editor de presets (nombre + deslizador por ventilador) en los ajustes del modulo Sensores.
-- P0: Salvaguarda termica: si el sensor mas caliente de CPU/GPU llega al limite, todos los ventiladores suben al maximo y se notifica. Siempre activa; no se puede apagar.
+- P0: Salvaguarda termica: si el sensor mas caliente de CPU/GPU llega al limite, todos los ventiladores suben al maximo y se notifica. Vigila cualquier control manual: un preset o el slider manual de Stats ("Personalizado"). Siempre activa; no se puede apagar. El limite vive en Store (clave fan_guard_limit, por defecto 90) sin interfaz; para probar se cambia con `defaults write` y se borra despues, sin tocar codigo.
 - P0: Fail-safe: al salir la app, al dormir el Mac, o si se pierde la lectura de temperatura con un preset manual activo, volver a Automatico.
 - P0: Spike inicial: el helper SMC se registra y mueve un ventilador en macOS 27.2 (issue exelban/Stats#3716).
 - P1: Si la app muere (crash), el helper vuelve a Automatico al cerrarse la conexion XPC.
@@ -47,7 +47,8 @@ Nota: probar el helper de verdad exige firma de desarrollo con el equipo de Sam 
 
 ## Project Structure
 Modules/Sensors/            -> modulo de ventiladores y temperaturas (3.100 lineas)
-Modules/Sensors/presets.swift   -> NUEVO: modelo FanPreset, almacenamiento, porcentaje->RPM, decision de salvaguarda (logica pura, sin AppKit)
+Modules/Sensors/presets.swift   -> NUEVO: modelo FanPreset, JSON, porcentaje->RPM, decision de salvaguarda. Logica pura: sin AppKit y sin Kit (ni Store.shared), para que el arnes de pruebas lo compile solo
+Modules/Sensors/main.swift      -> guardar/leer presets en Store.shared y enganchar salvaguarda y fail-safe (cambio pequeno)
 Modules/Sensors/popup.swift     -> fila de presets en el popup (cambio pequeno)
 Modules/Sensors/settings.swift  -> editor de presets (cambio pequeno)
 SMC/Helper/                 -> helper con privilegios (NO se cambia en v1)
@@ -59,15 +60,15 @@ Imitar Stats: Swift plano, sin capas nuevas, Store.shared para ajustes, Notifica
 ```swift
 public struct FanPreset: Codable, Equatable {
     public let name: String
-    public var percent: [Int: Int]   // id de ventilador -> 0...100
+    public var percent: Int              // base 0...100 para todos los ventiladores
+    public var overrides: [Int: Int]     // id de ventilador -> 0...100 (opcional)
 
-    // porcentaje del rango [min,max] del ventilador -> RPM objetivo
-    public static func rpm(percent: Int, min: Double, max: Double) -> Int {
-        let p = Swift.max(0, Swift.min(100, percent))
-        return Int(min + (max - min) * Double(p) / 100)
+    public func percent(for fanId: Int) -> Int {
+        Swift.max(0, Swift.min(100, self.overrides[fanId] ?? self.percent))
     }
 }
 ```
+La conversion porcentaje->RPM ya existe en popup.swift (sincronizacion de ventiladores, setSpeed). Se mueve a presets.swift como una sola funcion y popup.swift la usa; no se escribe una segunda formula.
 Commits pequenos, mensajes en espanol ASCII. Cambios quirurgicos: solo lo que pide cada tarea.
 
 ## Testing Strategy
@@ -82,7 +83,9 @@ Commits pequenos, mensajes en espanol ASCII. Cambios quirurgicos: solo lo que pi
 
 ## Success Criteria
 - Given el helper aprobado y un preset Medio (50), when Sam lo elige, then cada ventilador va a min + 0.5*(max-min) RPM (+-1 paso) y el popup marca Medio como activo.
-- Given un preset manual activo, when el sensor mas caliente de CPU/GPU llega al limite (por defecto 90 C), then todos los ventiladores suben al maximo en menos de 5 s y sale una notificacion; se queda en maximo hasta que Sam elija otro preset.
+- Given un preset manual o el slider manual activo, when el sensor mas caliente de CPU/GPU llega al limite (por defecto 90 C), then todos los ventiladores suben al maximo en menos de 5 s y sale una notificacion; se queda en maximo hasta que Sam elija otro preset.
+- Given un preset con ventilador 0 al 30 y ventilador 1 al 70 y "Synchronize fan's control" activo, when Sam lo elige, then cada ventilador queda en su propio porcentaje (aplicar un preset no dispara la sincronizacion).
+- Given un preset sin ajuste para un ventilador, when se aplica, then ese ventilador usa el porcentaje base.
 - Given un preset manual activo, when Sam cierra la app o el Mac duerme, then los ventiladores quedan en Automatico.
 - Given un preset manual activo, when falla la lectura de temperatura, then se vuelve a Automatico (fail-safe).
 - Given la barra de menu, when el sensor tiene lectura, then se ve la temperatura en C junto al nombre del sensor.

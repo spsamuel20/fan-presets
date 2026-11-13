@@ -35,26 +35,28 @@ Comandos: build = xcodebuild -scheme Stats -destination 'platform=macOS' -config
 ## Fase 2: Camino principal
 
 ## Task 3: Modelo de presets y porcentaje->RPM
-**Description:** FanPreset (nombre + porcentaje por id de ventilador), guardado JSON en Store.shared clave fan_presets, presets por defecto (Automatico, Silencioso 25, Medio 50, Alto 75, Maximo 100), Automatico no borrable, rpm() con recorte 0-100.
+**Description:** FanPreset (nombre + porcentaje base + ajustes por id de ventilador), JSON, presets por defecto (Automatico, Silencioso 25, Medio 50, Alto 75, Maximo 100), Automatico no borrable. Mover la formula porcentaje->RPM que ya existe en popup.swift a presets.swift y hacer que popup.swift la use (una sola formula). presets.swift no importa AppKit ni Kit.
 **Acceptance criteria:**
-- [ ] rpm(50, min, max) = min + 0.5*(max-min); 120 -> 100 y -5 -> 0
-- [ ] Guardar y leer devuelve los mismos presets; Automatico siempre presente y no borrable
+- [ ] rpm(50, min, max) = min + 0.5*(max-min); 120 -> 100 y -5 -> 0; ventilador sin ajuste usa el base
+- [ ] JSON ida y vuelta devuelve los mismos presets; Automatico siempre presente y no borrable
+- [ ] La sincronizacion de Stats sigue dando los mismos RPM que antes (misma formula)
 **Verification:**
 - [ ] Tests pass: make test-smc
 **Dependencies:** T2
-**Files likely touched:** Modules/Sensors/presets.swift, Tests/Presets.swift
+**Files likely touched:** Modules/Sensors/presets.swift, Modules/Sensors/popup.swift, Tests/Presets.swift
 **Estimated scope:** S
 
 ## Task 4: Elegir preset desde el popup
-**Description:** Fila de presets en el popup de Sensores. Elegir uno manual pone cada ventilador en forzado y le envia su RPM; Automatico llama resetFanControl. Si el helper falla, se muestra el error y no se marca activo. Mover un slider a mano deja "Personalizado".
+**Description:** Fila de presets en el popup de Sensores. Elegir uno manual pone cada ventilador en forzado y le envia su RPM; Automatico llama resetFanControl. Si el helper falla, se muestra el error y no se marca activo. Mover un slider a mano deja "Personalizado". Aplicar un preset NO publica syncFansControl (si no, "Synchronize fan's control" pisa los porcentajes por ventilador). Guardar y leer presets en Store.shared (clave fan_presets) desde main.swift.
 **Acceptance criteria:**
 - [ ] Elegir Medio deja cada ventilador en min+0.5*(max-min) (+-1 paso) y Medio marcado
+- [ ] Con sync activo, un preset 30/70 deja cada ventilador en su porcentaje
 - [ ] Con el helper no instalado, el preset no queda activo y se ve el error
 **Verification:**
 - [ ] Build succeeds; swiftlint sin errores nuevos
 - [ ] Manual check: Medio, Maximo, Automatico en el M4 Pro
 **Dependencies:** T3
-**Files likely touched:** Modules/Sensors/popup.swift, Modules/Sensors/presets.swift
+**Files likely touched:** Modules/Sensors/popup.swift, Modules/Sensors/presets.swift, Modules/Sensors/main.swift
 **Estimated scope:** M
 
 ## Task 5: Temperatura en C con nombre del sensor
@@ -77,19 +79,19 @@ Comandos: build = xcodebuild -scheme Stats -destination 'platform=macOS' -config
 ## Fase 3: Seguridad
 
 ## Task 6: Salvaguarda termica
-**Description:** Funcion pura: con preset manual activo, si el sensor mas caliente de CPU/GPU >= limite (90 C por defecto) -> maximo; si no hay lectura -> Automatico. Engancharla al ciclo de lectura de Sensores y notificar. Se queda en maximo hasta que Sam elija otro preset. No se puede apagar.
+**Description:** Funcion pura: con cualquier control manual activo (preset o slider "Personalizado"), si el sensor mas caliente de CPU/GPU >= limite -> maximo; si no hay lectura -> Automatico. Limite leido de Store (fan_guard_limit, por defecto 90), sin interfaz. Engancharla al ciclo de lectura de Sensores y notificar. Se queda en maximo hasta que Sam elija otro preset. No se puede apagar.
 **Acceptance criteria:**
-- [ ] Prueba: 89 C -> nada; 90 C -> maximo; sin lectura -> Automatico
-- [ ] En el Mac, bajando el limite a mano para probar, los ventiladores suben al maximo en menos de 5 s y llega la notificacion
+- [ ] Prueba: 89 C -> nada; 90 C -> maximo; sin lectura -> Automatico; en Automatico no hace nada
+- [ ] En el Mac, con `defaults write` del limite a 40, tanto un preset como el slider manual suben al maximo en menos de 5 s y llega la notificacion
 **Verification:**
 - [ ] Tests pass: make test-smc
-- [ ] Manual check con limite de prueba bajo (revertir despues)
+- [ ] Manual check con `defaults write <bundle id> fan_guard_limit 40`; al terminar `defaults delete` (sin cambios de codigo)
 **Dependencies:** T4
 **Files likely touched:** Modules/Sensors/presets.swift, Tests/Presets.swift, Modules/Sensors/main.swift, Modules/Sensors/notifications.swift
 **Estimated scope:** M
 
 ## Task 7: Fail-safe al salir y dormir
-**Description:** En willTerminate y willSleep con preset manual activo -> Automatico. Al despertar NO re-aplicar el preset (ajustar wakeListener, hallazgo H2).
+**Description:** En willTerminate y willSleep con preset manual activo -> Automatico. Al despertar NO re-aplicar el preset: ajustar los DOS bloques de wakeListener (el de speedState y el de customSpeed con modo no automatico, que corre aunque "Save the fan speed" este apagado), hallazgo H2.
 **Acceptance criteria:**
 - [ ] Cerrar la app con Medio activo deja los ventiladores en Automatico
 - [ ] Dormir y despertar con Medio activo deja Automatico y el popup lo refleja

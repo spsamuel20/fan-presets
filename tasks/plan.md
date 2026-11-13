@@ -16,6 +16,8 @@ elegibles desde el popup de la barra de menu, con salvaguarda termica (sube al m
 ## Hallazgos del codigo que afectan el plan
 - H1: el helper NO resetea ventiladores al cerrarse la conexion de la app (HelperConnectionState solo quita la conexion y se apaga si queda ocioso). El reset por crash (P1) exige tocar SMC/Helper/main.swift -> Ask first.
 - H2: popup.swift (wakeListener) RE-APLICA la velocidad manual al despertar si "Save the fan speed" esta activo. Choca con el spec (dormir -> Automatico). Hay que ajustarlo para presets.
+- H4: con "Synchronize fan's control", setSpeed publica syncFansControl y los demas ventiladores copian el valor; aplicar un preset no debe dispararlo (T4).
+- H5 (revision del PR #1): la salvaguarda tambien vigila el slider manual; presets.swift no usa Store (el arnes no compila Kit); una sola formula porcentaje->RPM, reutilizada de popup.swift.
 - H3: Stats ya maneja willTerminate en Modules/Sensors/main.swift: punto de enganche para el fail-safe de salida.
 
 ## Task List (detalle en tasks/todo.md)

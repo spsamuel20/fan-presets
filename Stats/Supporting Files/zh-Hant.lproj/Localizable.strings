@@ -167,7 +167,10 @@
 "Pause the Stats" = "暫停Stats";
 "Resume the Stats" = "恢復Stats";
 "Combined modules" = "合併模組";
-"Show icon instead of widgets" = "顯示圖示而非小工具";
+"App icon" = "App icon";
+"Mini bars" = "Mini bars";
+"Concentric rings" = "Concentric rings";
+"Arc dial" = "Arc dial";
 "Combined details" = "合併詳細資訊";
 "Spacing" = "間距";
 "Choose file" = "選擇檔案";
@@ -570,6 +573,11 @@
 "Get notified when a device goes offline or hits a threshold" = "當裝置離線或達到閾值時，取得通知"; // qwen3.8:27b
 "It is not recommended to enable remote control unless you know what you are doing." = "不建議啟用遠端控制除非您知道自己在做什麼。"; // qwen3.8:27b
 "Live CPU, RAM, disk and network metrics" = "即時 CPU、RAM、磁碟與網路指標"; // qwen3.8:27b
+"Alternate details on click" = "Alternate details on click";
+"Gradient fill" = "Gradient fill";
+"Hold Option or Shift, or both." = "Hold Option or Shift, or both.";
+"Memory usage history" = "Memory usage history";
+"Menu bar" = "Menu bar";
 "Login to System Stats to see your devices" = "登入 System Stats 以查看您的裝置"; // qwen3.8:27b
 "Monitor HTTP, ICMP and custom endpoints" = "監控 HTTP、ICMP 及自訂端點"; // qwen3.8:27b
 "Monitor and control your Macs from anywhere. Sign in to your System Stats account to see all your devices and hosts in one place." = "從任何地方監控並控制您的 Mac。登入您的 System Stats 帳戶，即可在同一處查看所有裝置和主機。"; // qwen3.8:27b

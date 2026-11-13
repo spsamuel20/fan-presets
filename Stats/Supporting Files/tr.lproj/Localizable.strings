@@ -167,7 +167,10 @@
 "Pause the Stats" = "Stats'ı duraklat";
 "Resume the Stats" = "Stats'ı devam ettir";
 "Combined modules" = "Birleşik modüller";
-"Show icon instead of widgets" = "Widget’lar yerine simge göster";
+"App icon" = "App icon";
+"Mini bars" = "Mini bars";
+"Concentric rings" = "Concentric rings";
+"Arc dial" = "Arc dial";
 "Combined details" = "Birleşik ayrıntılar";
 "Spacing" = "Aralık";
 "Choose file" = "Dosya seç";
@@ -570,6 +573,11 @@
 "Get notified when a device goes offline or hits a threshold" = "Bir cihaz çevrimdışı olduğunda veya bir eşiğe ulaştığında bildirim alın"; // qwen3.8:27b
 "It is not recommended to enable remote control unless you know what you are doing." = "Ne yaptığınızı bilmiyorsanız, uzaktan kontrolü etkinleştirmek önerilmez."; // qwen3.8:27b
 "Live CPU, RAM, disk and network metrics" = "Canlı CPU, RAM, disk ve ağ metrikleri"; // qwen3.8:27b
+"Alternate details on click" = "Alternate details on click";
+"Gradient fill" = "Gradient fill";
+"Hold Option or Shift, or both." = "Hold Option or Shift, or both.";
+"Memory usage history" = "Memory usage history";
+"Menu bar" = "Menu bar";
 "Login to System Stats to see your devices" = "Cihazlarınızı görmek için System Stats'a giriş yapın"; // qwen3.8:27b
 "Monitor HTTP, ICMP and custom endpoints" = "HTTP, ICMP ve özel uç noktaları izle"; // qwen3.8:27b
 "Monitor and control your Macs from anywhere. Sign in to your System Stats account to see all your devices and hosts in one place." = "Mac'lerinizi her yerden izleyin ve yönetin. Tüm cihazlarınızı ve ana bilgisayarlarınızı tek bir yerde görmek için System Stats hesabınıza giriş yapın."; // qwen3.8:27b

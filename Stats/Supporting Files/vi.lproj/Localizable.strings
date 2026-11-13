@@ -167,7 +167,10 @@
 "Pause the Stats" = "Tạm dừng Stats";
 "Resume the Stats" = "Tiếp tục Stats";
 "Combined modules" = "Các module kết hợp";
-"Show icon instead of widgets" = "Hiển thị biểu tượng thay cho tiện ích";
+"App icon" = "App icon";
+"Mini bars" = "Mini bars";
+"Concentric rings" = "Concentric rings";
+"Arc dial" = "Arc dial";
 "Combined details" = "Chi tiết kết hợp";
 "Spacing" = "Khoảng cách";
 "Choose file" = "Chọn tập tin";
@@ -570,6 +573,11 @@
 "Get notified when a device goes offline or hits a threshold" = "Nhận thông báo khi thiết bị ngoại tuyến hoặc chạm ngưỡng"; // qwen3.8:27b
 "It is not recommended to enable remote control unless you know what you are doing." = "Không khuyến nghị bật điều khiển từ xa trừ khi bạn biết mình đang làm gì."; // qwen3.8:27b
 "Live CPU, RAM, disk and network metrics" = "Chỉ số CPU, RAM, ổ đĩa và mạng thời gian thực"; // qwen3.8:27b
+"Alternate details on click" = "Alternate details on click";
+"Gradient fill" = "Gradient fill";
+"Hold Option or Shift, or both." = "Hold Option or Shift, or both.";
+"Memory usage history" = "Memory usage history";
+"Menu bar" = "Menu bar";
 "Login to System Stats to see your devices" = "Đăng nhập vào System Stats để xem các thiết bị của bạn"; // qwen3.8:27b
 "Monitor HTTP, ICMP and custom endpoints" = "Giám sát HTTP, ICMP và điểm cuối tùy chỉnh"; // qwen3.8:27b
 "Monitor and control your Macs from anywhere. Sign in to your System Stats account to see all your devices and hosts in one place." = "Giám sát và điều khiển các Mac của bạn từ bất kỳ đâu. Đăng nhập vào tài khoản System Stats của bạn để xem tất cả thiết bị và máy chủ của bạn ở một nơi."; // qwen3.8:27b

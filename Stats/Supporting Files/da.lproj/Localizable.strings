@@ -167,7 +167,10 @@
 "Pause the Stats" = "Sæt Stats på pause";
 "Resume the Stats" = "Genoptag Stats";
 "Combined modules" = "Kombinerede moduler";
-"Show icon instead of widgets" = "Vis ikon i stedet for widgets";
+"App icon" = "App icon";
+"Mini bars" = "Mini bars";
+"Concentric rings" = "Concentric rings";
+"Arc dial" = "Arc dial";
 "Combined details" = "Kombinerede detaljer"; // gemma4:31b
 "Spacing" = "Mellemrum";
 "Choose file" = "Vælg fil"; // translategemma:4b
@@ -570,6 +573,11 @@
 "Get notified when a device goes offline or hits a threshold" = "Få besked, når en enhed går offline eller rammer en tærskel"; // qwen3.8:27b
 "It is not recommended to enable remote control unless you know what you are doing." = "Det anbefales ikke at aktivere fjernbetjening, medmindre du ved, hvad du laver."; // qwen3.8:27b
 "Live CPU, RAM, disk and network metrics" = "Live CPU-, RAM-, disk- og netværksmålinger"; // qwen3.8:27b
+"Alternate details on click" = "Alternate details on click";
+"Gradient fill" = "Gradient fill";
+"Hold Option or Shift, or both." = "Hold Option or Shift, or both.";
+"Memory usage history" = "Memory usage history";
+"Menu bar" = "Menu bar";
 "Login to System Stats to see your devices" = "Log ind til System Stats for at se dine enheder"; // qwen3.8:27b
 "Monitor HTTP, ICMP and custom endpoints" = "Overvåg HTTP, ICMP og brugerdefinerede slutpunkter"; // qwen3.8:27b
 "Monitor and control your Macs from anywhere. Sign in to your System Stats account to see all your devices and hosts in one place." = "Overvåg og kontroller dine Macs hvor som helst. Log ind på din System Stats-konto for at se alle dine enheder og værter ét sted."; // qwen3.8:27b

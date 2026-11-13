@@ -167,7 +167,10 @@
 "Pause the Stats" = "Паузиране на Stats";
 "Resume the Stats" = "Продължаване на Stats";
 "Combined modules" = "Комбинирани модули"; // translategemma:4b
-"Show icon instead of widgets" = "Показване на икона вместо уиджети";
+"App icon" = "App icon";
+"Mini bars" = "Mini bars";
+"Concentric rings" = "Concentric rings";
+"Arc dial" = "Arc dial";
 "Combined details" = "Комбинирани подробности"; // gemma4:31b
 "Spacing" = "Интервал"; // gemma4:31b
 "Choose file" = "Изберете файл"; // translategemma:4b
@@ -570,6 +573,11 @@
 "Get notified when a device goes offline or hits a threshold" = "Получавайте уведомления, когато устройство загуби връзка или достигне праг"; // qwen3.8:27b
 "It is not recommended to enable remote control unless you know what you are doing." = "Не се препоръчва активирането на дистанционното управление, освен ако не знаете какво правите."; // qwen3.8:27b
 "Live CPU, RAM, disk and network metrics" = "Живи метрики за CPU, RAM, диск и мрежа"; // qwen3.8:27b
+"Alternate details on click" = "Alternate details on click";
+"Gradient fill" = "Gradient fill";
+"Hold Option or Shift, or both." = "Hold Option or Shift, or both.";
+"Memory usage history" = "Memory usage history";
+"Menu bar" = "Menu bar";
 "Login to System Stats to see your devices" = "Вход в System Stats за да видите устройствата си"; // qwen3.8:27b
 "Monitor HTTP, ICMP and custom endpoints" = "Мониторинг на HTTP, ICMP и персонализирани крайни точки"; // qwen3.8:27b
 "Monitor and control your Macs from anywhere. Sign in to your System Stats account to see all your devices and hosts in one place." = "Наблюдавайте и управлявайте вашите Macs от навсякъде. Влезте в акаунта си в System Stats, за да видите всички свои устройства и хостове на едно място."; // qwen3.8:27b

@@ -166,14 +166,10 @@
 "Pause the Stats" = "Pause the Stats";
 "Resume the Stats" = "Resume the Stats";
 "Combined modules" = "Combined modules";
-"Show icon instead of widgets" = "Show icon instead of widgets";
 "App icon" = "App icon";
 "Mini bars" = "Mini bars";
 "Concentric rings" = "Concentric rings";
 "Arc dial" = "Arc dial";
-"Online" = "Online";
-"Offline" = "Offline";
-"Mixed status" = "Mixed status";
 "Combined details" = "Combined details";
 "Spacing" = "Spacing";
 "Choose file" = "Choose file";
@@ -577,3 +573,8 @@
 "Login to System Stats to see your devices" = "Login to System Stats to see your devices";
 "Monitor HTTP, ICMP and custom endpoints" = "Monitor HTTP, ICMP and custom endpoints";
 "Monitor and control your Macs from anywhere. Sign in to your System Stats account to see all your devices and hosts in one place." = "Monitor and control your Macs from anywhere. Sign in to your System Stats account to see all your devices and hosts in one place.";
+"Alternate details on click" = "Alternate details on click";
+"Gradient fill" = "Gradient fill";
+"Hold Option or Shift, or both." = "Hold Option or Shift, or both.";
+"Memory usage history" = "Memory usage history";
+"Menu bar" = "Menu bar";

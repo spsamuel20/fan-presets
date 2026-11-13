@@ -167,7 +167,10 @@
 "Pause the Stats" = "Pauzeer de Stats"; // gemma4:31b
 "Resume the Stats" = "Hervat de Stats";
 "Combined modules" = "Gecombineerde modules"; // translategemma:4b
-"Show icon instead of widgets" = "Toon pictogram in plaats van widgets";
+"App icon" = "App icon";
+"Mini bars" = "Mini bars";
+"Concentric rings" = "Concentric rings";
+"Arc dial" = "Arc dial";
 "Combined details" = "Gecombineerde details";
 "Spacing" = "Afstand"; // gemma4:31b
 "Choose file" = "Kies bestand"; // translategemma:4b
@@ -570,6 +573,11 @@
 "Get notified when a device goes offline or hits a threshold" = "Wordt ingelicht wanneer een apparaat offline gaat of een drempelwaarde bereikt"; // qwen3.8:27b
 "It is not recommended to enable remote control unless you know what you are doing." = "Het wordt niet aanbevolen om afstandsbediening in te schakelen, tenzij u weet wat u doet."; // qwen3.8:27b
 "Live CPU, RAM, disk and network metrics" = "Live CPU-, RAM-, schijf- en netwerkmetrieken"; // qwen3.8:27b
+"Alternate details on click" = "Alternate details on click";
+"Gradient fill" = "Gradient fill";
+"Hold Option or Shift, or both." = "Hold Option or Shift, or both.";
+"Memory usage history" = "Memory usage history";
+"Menu bar" = "Menu bar";
 "Login to System Stats to see your devices" = "Log in op System Stats om je apparaten te zien"; // qwen3.8:27b
 "Monitor HTTP, ICMP and custom endpoints" = "Bewaken HTTP-, ICMP- en aangepaste endpoints"; // qwen3.8:27b
 "Monitor and control your Macs from anywhere. Sign in to your System Stats account to see all your devices and hosts in one place." = "Monitor en beheer je Macs overal. Log in op je System Stats-account om al je apparaten en hosts op één plek te zien."; // qwen3.8:27b

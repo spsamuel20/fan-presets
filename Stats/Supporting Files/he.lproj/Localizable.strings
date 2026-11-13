@@ -167,7 +167,10 @@
 "Pause the Stats" = "השהה את Stats"; // gemma4:31b
 "Resume the Stats" = "המשך את Stats"; // gemma4:31b
 "Combined modules" = "מודולים משולבים"; // translategemma:4b
-"Show icon instead of widgets" = "הצגת סמל במקום ווידג׳טים";
+"App icon" = "App icon";
+"Mini bars" = "Mini bars";
+"Concentric rings" = "Concentric rings";
+"Arc dial" = "Arc dial";
 "Combined details" = "פרטים משולבים"; // translategemma:4b
 "Spacing" = "רווח"; // gemma4:31b
 "Choose file" = "בחר קובץ"; // translategemma:4b
@@ -570,6 +573,11 @@
 "Get notified when a device goes offline or hits a threshold" = "קבל התראה כשמתקן יוצא מקו או מגיע לסף"; // qwen3.8:27b
 "It is not recommended to enable remote control unless you know what you are doing." = "לא מומלץ להפעיל שליטה מרחוק אלא אם כן אתם יודעים מה אתם עושים."; // qwen3.8:27b
 "Live CPU, RAM, disk and network metrics" = "מדדים בזמן אמת של CPU, RAM, דיסק ורשת"; // qwen3.8:27b
+"Alternate details on click" = "Alternate details on click";
+"Gradient fill" = "Gradient fill";
+"Hold Option or Shift, or both." = "Hold Option or Shift, or both.";
+"Memory usage history" = "Memory usage history";
+"Menu bar" = "Menu bar";
 "Login to System Stats to see your devices" = "התחברות ל-System Stats כדי לראות את המכשירים שלך"; // qwen3.8:27b
 "Monitor HTTP, ICMP and custom endpoints" = "ניטור HTTP, ICMP ונקודות קצה מותאמות"; // qwen3.8:27b
 "Monitor and control your Macs from anywhere. Sign in to your System Stats account to see all your devices and hosts in one place." = "מעקב ושליטה במאקים שלך מכל מקום. התחבר לחשבון System Stats שלך כדי לראות את כל המכשירים והמארחים שלך במקום אחד."; // qwen3.8:27b

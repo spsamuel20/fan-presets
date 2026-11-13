@@ -167,7 +167,10 @@
 "Pause the Stats" = "Stats বিরতি দিন";
 "Resume the Stats" = "Stats পুনরায় শুরু করুন";
 "Combined modules" = "সম্মিলিত মডিউল";
-"Show icon instead of widgets" = "উইজেটের পরিবর্তে আইকন দেখান";
+"App icon" = "App icon";
+"Mini bars" = "Mini bars";
+"Concentric rings" = "Concentric rings";
+"Arc dial" = "Arc dial";
 "Combined details" = "সম্মিলিত বিবরণ";
 "Spacing" = "ব্যবধান";
 "Choose file" = "ফাইল নির্বাচন করুন";
@@ -570,6 +573,11 @@
 "Get notified when a device goes offline or hits a threshold" = "কোনো ডিভাইস অফলাইন হলে বা একটি সীমা ছুঁয়ে গেলে নোটিফিকেশন পান"; // qwen3.8:27b
 "It is not recommended to enable remote control unless you know what you are doing." = "রিমোট কন্ট্রোল সক্রিয় করার পরামর্শ দেওয়া হয় না যদি না আপনি যা করছেন তা জানেন।"; // qwen3.8:27b
 "Live CPU, RAM, disk and network metrics" = "লাইভ CPU, RAM, ডিস্ক এবং নেটওয়ার্ক মেট্রিক্স"; // qwen3.8:27b
+"Alternate details on click" = "Alternate details on click";
+"Gradient fill" = "Gradient fill";
+"Hold Option or Shift, or both." = "Hold Option or Shift, or both.";
+"Memory usage history" = "Memory usage history";
+"Menu bar" = "Menu bar";
 "Login to System Stats to see your devices" = "System Stats-এ লগইন করে আপনার ডিভাইস দেখুন"; // qwen3.8:27b
 "Monitor HTTP, ICMP and custom endpoints" = "HTTP, ICMP এবং কাস্টম এন্ডপয়েন্ট মনিটর করুন"; // qwen3.8:27b
 "Monitor and control your Macs from anywhere. Sign in to your System Stats account to see all your devices and hosts in one place." = "যেকোনো জায়গা থেকে আপনার Mac-গুলো মনিটর ও নিয়ন্ত্রণ করুন। System Stats অ্যাকাউন্টে সাইন ইন করে এক জায়গায় আপনার সব ডিভাইস ও হোস্ট দেখুন।"; // qwen3.8:27b

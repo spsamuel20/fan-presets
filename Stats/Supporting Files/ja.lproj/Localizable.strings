@@ -167,7 +167,10 @@
 "Pause the Stats" = "Statsを一時停止"; // gemma4:31b
 "Resume the Stats" = "Statsを再開"; // gemma4:31b
 "Combined modules" = "統合モジュール"; // translategemma:4b
-"Show icon instead of widgets" = "ウィジェットの代わりにアイコンを表示";
+"App icon" = "App icon";
+"Mini bars" = "Mini bars";
+"Concentric rings" = "Concentric rings";
+"Arc dial" = "Arc dial";
 "Combined details" = "統合された詳細"; // translategemma:4b
 "Spacing" = "間隔"; // translategemma:4b
 "Choose file" = "ファイルを選択"; // gemma4:31b
@@ -570,6 +573,11 @@
 "Get notified when a device goes offline or hits a threshold" = "デバイスがオフラインになったり、しきい値に達したりしたときに通知する"; // qwen3.8:27b
 "It is not recommended to enable remote control unless you know what you are doing." = "操作に十分な知識がある場合を除き、リモートコントロールを有効にすることは推奨されません。"; // qwen3.8:27b
 "Live CPU, RAM, disk and network metrics" = "リアルタイム CPU、RAM、ディスク、ネットワークメトリクス"; // qwen3.8:27b
+"Alternate details on click" = "Alternate details on click";
+"Gradient fill" = "Gradient fill";
+"Hold Option or Shift, or both." = "Hold Option or Shift, or both.";
+"Memory usage history" = "Memory usage history";
+"Menu bar" = "Menu bar";
 "Login to System Stats to see your devices" = "System Stats にログインして、お使いのデバイスを確認"; // qwen3.8:27b
 "Monitor HTTP, ICMP and custom endpoints" = "HTTP、ICMPおよびカスタムエンドポイントの監視"; // qwen3.8:27b
 "Monitor and control your Macs from anywhere. Sign in to your System Stats account to see all your devices and hosts in one place." = "どこからでも Mac を監視・制御できます。System Stats アカウントにサインインすると、すべてのデバイスとホストを一箇所で確認できます。"; // qwen3.8:27b

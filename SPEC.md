@@ -39,7 +39,7 @@ Sin dependencias nuevas. Destino minimo del proyecto: macOS 12 (lo que ya declar
 Persistencia: Store.shared (UserDefaults) con una clave JSON `fan_presets`.
 
 ## Commands
-Build:  xcodebuild -scheme Stats -destination 'platform=macOS' -configuration Debug build
+Build:  xcodebuild -scheme Stats -destination 'platform=macOS' -configuration Debug -allowProvisioningUpdates CODE_SIGN_IDENTITY="Apple Development" CODE_SIGN_STYLE=Automatic build
 Build CI (sin firma, como CI): xcodebuild -scheme Stats -destination 'platform=macOS' -configuration Release archive CODE_SIGNING_ALLOWED=NO
 Tests SMC: make test-smc        (corre Kit/scripts/run-smc-tests.py)
 Lint:   swiftlint               (config en .swiftlint.yml)
@@ -99,6 +99,6 @@ Commits pequenos, mensajes en espanol ASCII. Cambios quirurgicos: solo lo que pi
 - CONTRADICCION de distribucion: Sam dijo "No es solo para mi" y despues eligio "Es solo para mi". La v1 se construye local y sirve en ambos casos. Responde: Sam. Bloquea: no (bloquea notarizar/publicar).
 - Limite de temperatura por defecto (propuesta: 90 C). Responde: Sam. Bloquea: no.
 - Salvaguarda "subir al maximo" elegida por Sam; no vuelve sola al preset (propuesta, evita oscilar). Responde: Sam. Bloquea: no.
-- Xcode completo instalado y equipo de firma de desarrollo. Responde: Sam. Bloquea: si (no hay build).
+- RESUELTO 2026-11-13: Xcode 27.2 instalado; firma con el Personal Team de Sam (T2UYT4U698), certificado Apple Development.
 - Nombre definitivo de la app (provisional: fan-presets). Responde: Sam. Bloquea: no.
-- El helper registra bien en macOS 27.2? Responde: spike de la tarea 1. Bloquea: si.
+- RESUELTO 2026-11-13 (T1): el helper registra y mueve ventiladores en macOS 27.2 con firma de desarrollo.

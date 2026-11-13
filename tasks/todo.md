@@ -1,17 +1,17 @@
 # Tareas: fan-presets
 
-Comandos: build = xcodebuild -scheme Stats -destination 'platform=macOS' -configuration Debug build ; tests = make test-smc ; lint = swiftlint
+Comandos: build = xcodebuild -scheme Stats -destination 'platform=macOS' -configuration Debug -allowProvisioningUpdates CODE_SIGN_IDENTITY="Apple Development" CODE_SIGN_STYLE=Automatic build ; tests = make test-smc ; lint = swiftlint
 
 ## Fase 1: Base y riesgo
 
 ## Task 1: Spike del helper en macOS 27.2
 **Description:** Compilar Stats tal cual con firma de desarrollo, reemplazar el Stats oficial siguiendo el procedimiento de SPEC.md (Boundaries) y comprobar que el helper se instala y mueve un ventilador en el M4 Pro. Sin cambios de codigo; resultado anotado en tasks/plan.md.
 **Acceptance criteria:**
-- [ ] El helper queda registrado (sin EPERM de SMAppService)
-- [ ] Poner un ventilador en manual cambia los RPM leidos; volver a Automatico los devuelve
+- [x] El helper queda registrado (sin EPERM de SMAppService)
+- [x] Poner un ventilador en manual cambia los RPM leidos; volver a Automatico los devuelve
 **Verification:**
-- [ ] Build succeeds (Debug, firmado)
-- [ ] Manual check: RPM antes/despues en el popup de Sensores
+- [x] Build succeeds (Debug, firmado)
+- [x] Manual check: RPM antes/despues en el popup de Sensores (Sam)
 **Dependencies:** Xcode instalado (Sam)
 **Files likely touched:** tasks/plan.md (nota)
 **Estimated scope:** XS

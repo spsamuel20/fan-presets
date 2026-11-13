@@ -1,0 +1,143 @@
+# Tareas: fan-presets
+
+Comandos: build = xcodebuild -scheme Stats -destination 'platform=macOS' -configuration Debug build ; tests = make test-smc ; lint = swiftlint
+
+## Fase 1: Base y riesgo
+
+## Task 1: Spike del helper en macOS 27.2
+**Description:** Compilar Stats tal cual con firma de desarrollo y comprobar que el helper se instala y mueve un ventilador en el M4 Pro. Sin cambios de codigo; resultado anotado en tasks/plan.md.
+**Acceptance criteria:**
+- [ ] El helper queda registrado (sin EPERM de SMAppService)
+- [ ] Poner un ventilador en manual cambia los RPM leidos; volver a Automatico los devuelve
+**Verification:**
+- [ ] Build succeeds (Debug, firmado)
+- [ ] Manual check: RPM antes/despues en el popup de Sensores
+**Dependencies:** Xcode instalado (Sam)
+**Files likely touched:** tasks/plan.md (nota)
+**Estimated scope:** XS
+
+## Task 2: Arnes de pruebas para presets
+**Description:** Extender Kit/scripts/run-smc-tests.py para compilar y correr Tests/Presets.swift junto con Modules/Sensors/presets.swift (esqueleto vacio).
+**Acceptance criteria:**
+- [ ] make test-smc corre las pruebas de SMC existentes y la nueva
+- [ ] Una prueba que falla a proposito hace fallar make test-smc
+**Verification:**
+- [ ] Tests pass: make test-smc
+**Dependencies:** T1
+**Files likely touched:** Kit/scripts/run-smc-tests.py, Tests/Presets.swift, Modules/Sensors/presets.swift
+**Estimated scope:** S
+
+## Checkpoint 1
+- [ ] Helper funciona en macOS 27.2
+- [ ] make test-smc verde
+- [ ] Revision con Sam
+
+## Fase 2: Camino principal
+
+## Task 3: Modelo de presets y porcentaje->RPM
+**Description:** FanPreset (nombre + porcentaje por id de ventilador), guardado JSON en Store.shared clave fan_presets, presets por defecto (Automatico, Silencioso 25, Medio 50, Alto 75, Maximo 100), Automatico no borrable, rpm() con recorte 0-100.
+**Acceptance criteria:**
+- [ ] rpm(50, min, max) = min + 0.5*(max-min); 120 -> 100 y -5 -> 0
+- [ ] Guardar y leer devuelve los mismos presets; Automatico siempre presente y no borrable
+**Verification:**
+- [ ] Tests pass: make test-smc
+**Dependencies:** T2
+**Files likely touched:** Modules/Sensors/presets.swift, Tests/Presets.swift
+**Estimated scope:** S
+
+## Task 4: Elegir preset desde el popup
+**Description:** Fila de presets en el popup de Sensores. Elegir uno manual pone cada ventilador en forzado y le envia su RPM; Automatico llama resetFanControl. Si el helper falla, se muestra el error y no se marca activo. Mover un slider a mano deja "Personalizado".
+**Acceptance criteria:**
+- [ ] Elegir Medio deja cada ventilador en min+0.5*(max-min) (+-1 paso) y Medio marcado
+- [ ] Con el helper no instalado, el preset no queda activo y se ve el error
+**Verification:**
+- [ ] Build succeeds; swiftlint sin errores nuevos
+- [ ] Manual check: Medio, Maximo, Automatico en el M4 Pro
+**Dependencies:** T3
+**Files likely touched:** Modules/Sensors/popup.swift, Modules/Sensors/presets.swift
+**Estimated scope:** M
+
+## Task 5: Temperatura en C con nombre del sensor
+**Description:** Que el widget de Sensores en la barra muestre grados C y que el popup diga que sensor es (Stats ya permite elegirlo). Primero verificar cuanto ya existe; cambiar lo minimo.
+**Acceptance criteria:**
+- [ ] La barra muestra la temperatura en C
+- [ ] El nombre del sensor mostrado es visible para Sam
+**Verification:**
+- [ ] Build succeeds
+- [ ] Manual check en la barra de menu
+**Dependencies:** T1
+**Files likely touched:** Modules/Sensors/main.swift o popup.swift (por confirmar)
+**Estimated scope:** XS-S
+
+## Checkpoint 2
+- [ ] Sam elige un preset desde la barra y los RPM coinciden
+- [ ] make test-smc y build verdes
+- [ ] Revision con Sam
+
+## Fase 3: Seguridad
+
+## Task 6: Salvaguarda termica
+**Description:** Funcion pura: con preset manual activo, si el sensor mas caliente de CPU/GPU >= limite (90 C por defecto) -> maximo; si no hay lectura -> Automatico. Engancharla al ciclo de lectura de Sensores y notificar. Se queda en maximo hasta que Sam elija otro preset. No se puede apagar.
+**Acceptance criteria:**
+- [ ] Prueba: 89 C -> nada; 90 C -> maximo; sin lectura -> Automatico
+- [ ] En el Mac, bajando el limite a mano para probar, los ventiladores suben al maximo en menos de 5 s y llega la notificacion
+**Verification:**
+- [ ] Tests pass: make test-smc
+- [ ] Manual check con limite de prueba bajo (revertir despues)
+**Dependencies:** T4
+**Files likely touched:** Modules/Sensors/presets.swift, Tests/Presets.swift, Modules/Sensors/main.swift, Modules/Sensors/notifications.swift
+**Estimated scope:** M
+
+## Task 7: Fail-safe al salir y dormir
+**Description:** En willTerminate y willSleep con preset manual activo -> Automatico. Al despertar NO re-aplicar el preset (ajustar wakeListener, hallazgo H2).
+**Acceptance criteria:**
+- [ ] Cerrar la app con Medio activo deja los ventiladores en Automatico
+- [ ] Dormir y despertar con Medio activo deja Automatico y el popup lo refleja
+**Verification:**
+- [ ] Build succeeds
+- [ ] Manual check: salir; dormir/despertar
+**Dependencies:** T4
+**Files likely touched:** Modules/Sensors/main.swift, Modules/Sensors/popup.swift
+**Estimated scope:** S
+
+## Checkpoint 3
+- [ ] Success Criteria de seguridad del spec probados a mano
+- [ ] Revision con Sam
+
+## Fase 4: Edicion y extras
+
+## Task 8: Editor de presets
+**Description:** En ajustes de Sensores: crear, renombrar y borrar presets (Automatico protegido), con un slider 0-100 por ventilador.
+**Acceptance criteria:**
+- [ ] Crear "Render" con 70 aparece en el popup y persiste tras reiniciar
+- [ ] Automatico no se puede borrar; valores fuera de 0-100 se recortan
+**Verification:**
+- [ ] Tests pass: make test-smc
+- [ ] Manual check: crear, editar, borrar, reiniciar
+**Dependencies:** T3, T4
+**Files likely touched:** Modules/Sensors/settings.swift, Modules/Sensors/presets.swift
+**Estimated scope:** M
+
+## Task 9: (cuttable, Ask first) Reset del helper si la app se cae
+**Description:** Cuando el helper pierde la ultima conexion de la app, vuelve los ventiladores a Automatico antes de apagarse.
+**Acceptance criteria:**
+- [ ] kill -9 a la app con Medio activo -> ventiladores en Automatico en menos de 5 s
+- [ ] Pruebas de ciclo de vida del helper siguen verdes
+**Verification:**
+- [ ] Tests pass: make test-smc
+- [ ] Manual check: kill -9
+**Dependencies:** T7 y OK de Sam
+**Files likely touched:** SMC/Helper/main.swift, Tests/SMC.swift
+**Estimated scope:** S
+
+## Checkpoint 4
+- [ ] Todos los Success Criteria del spec cumplidos
+- [ ] CI verde (build, SwiftLint, SMC tests)
+- [ ] Revision con Sam
+
+## Fase 5: Poda
+
+## Task 10: Poda
+**Description:** Correr la skill poda sobre lo tocado; proponer y esperar OK.
+**Dependencies:** Checkpoint 4
+**Estimated scope:** XS

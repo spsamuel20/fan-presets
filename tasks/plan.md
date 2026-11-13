@@ -1,0 +1,60 @@
+# Implementation Plan: fan-presets
+
+Spec: ../SPEC.md (aprobado 2026-11-13). Tareas: tasks/todo.md.
+
+## Overview
+Agregar presets de ventiladores (porcentaje del rango por ventilador) al modulo Sensores de Stats,
+elegibles desde el popup de la barra de menu, con salvaguarda termica (sube al maximo) y fail-safe
+(vuelve a Automatico al salir, dormir o perder lectura). El resto de Stats queda intacto.
+
+## Architecture Decisions
+- Logica pura en Modules/Sensors/presets.swift (sin AppKit): modelo, JSON, porcentaje->RPM con recorte, decision de salvaguarda. Se prueba sin hardware.
+- La app solo habla con el helper por la API que ya existe en Kit (SMCHelper.shared: setFanMode, setFanSpeed, resetFanControl). El protocolo XPC no cambia.
+- Pruebas: se extiende Kit/scripts/run-smc-tests.py (ya compila Swift suelto con swiftc y fakes) para incluir Tests/Presets.swift. No se usa el target de Xcode Tests.
+- Un slider manual movido con un preset activo deja el estado en "Personalizado" (sin preset activo); asi el popup nunca miente.
+
+## Hallazgos del codigo que afectan el plan
+- H1: el helper NO resetea ventiladores al cerrarse la conexion de la app (HelperConnectionState solo quita la conexion y se apaga si queda ocioso). El reset por crash (P1) exige tocar SMC/Helper/main.swift -> Ask first.
+- H2: popup.swift (wakeListener) RE-APLICA la velocidad manual al despertar si "Save the fan speed" esta activo. Choca con el spec (dormir -> Automatico). Hay que ajustarlo para presets.
+- H3: Stats ya maneja willTerminate en Modules/Sensors/main.swift: punto de enganche para el fail-safe de salida.
+
+## Task List (detalle en tasks/todo.md)
+
+### Fase 1: Base y riesgo (fallar rapido)
+- [ ] T1: Spike del helper en macOS 27.2 (sin cambios de codigo)
+- [ ] T2: Arnes de pruebas para Tests/Presets.swift
+### Checkpoint 1: helper funciona en el M4 Pro; make test-smc verde con la prueba nueva
+
+### Fase 2: Camino principal
+- [ ] T3: Modelo de presets y conversion porcentaje->RPM
+- [ ] T4: Elegir preset desde el popup
+- [ ] T5: Temperatura en C con nombre del sensor en la barra
+### Checkpoint 2: Sam elige Medio desde la barra y los RPM coinciden
+
+### Fase 3: Seguridad
+- [ ] T6: Salvaguarda termica (sube al maximo y avisa)
+- [ ] T7: Fail-safe al salir, dormir y perder lectura
+### Checkpoint 3: todos los Success Criteria de seguridad del spec probados a mano
+
+### Fase 4: Edicion y extras
+- [ ] T8: Editor de presets en ajustes
+- [ ] T9: (cuttable, Ask first) Helper vuelve a Automatico si la app se cae
+### Checkpoint 4: Success Criteria completos; revision con Sam
+
+### Fase 5: Poda
+- [ ] T10: Poda sobre lo tocado
+
+## Risks and Mitigations
+| Riesgo | Impacto | Mitigacion |
+|---|---|---|
+| Helper no registra en macOS 27.2 (Stats#3716) | Alto | T1 primero; si falla, abrir tarea de arreglo antes de seguir |
+| Xcode no instalado / sin firma de desarrollo | Alto | Prerrequisito de T1; Sam lo instala |
+| wakeListener re-aplica velocidad manual (H2) | Medio | T7 lo cubre con prueba manual dormir/despertar |
+| Merges con upstream en popup.swift (1.305 lineas) | Medio | Cambios minimos en popup; logica en presets.swift |
+| Arnes de pruebas extrae codigo por texto (fragil) | Bajo | presets.swift autocontenido; se compila entero, sin extraer bloques |
+| Crash deja ventiladores en manual (H1) | Medio | Salvaguarda corre en la app; T9 lo cierra en el helper con OK de Sam |
+
+## Open Questions
+- Contradiccion de distribucion (solo para Sam o no). No bloquea.
+- Limite por defecto 90 C. No bloquea.
+- T9 toca el helper con privilegios: requiere OK de Sam.

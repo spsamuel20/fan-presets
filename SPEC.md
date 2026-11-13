@@ -79,7 +79,8 @@ Commits pequenos, mensajes en espanol ASCII. Cambios quirurgicos: solo lo que pi
 ## Boundaries
 - Always: aplicar valores solo via el helper; recortar porcentajes a 0-100 antes de enviar; volver a Automatico al salir/dormir/perder lectura; correr swiftlint y make test-smc antes de commitear; conservar LICENSE y avisos de copyright de Stats.
 - Ask first: agregar dependencias; cambiar el protocolo del helper; cambiar bundle id o equipo de firma; quitar modulos de Stats; cualquier paso de distribucion (notarizar, publicar, cobrar); limpiar el historial del .dmg de 55 MB.
-- Never: desactivar la salvaguarda termica; escribir al SMC sin pasar por el helper; empujar a upstream (exelban/Stats); force push; commitear certificados, claves o perfiles de firma; tocar el Stats instalado de Sam.
+- Never: desactivar la salvaguarda termica; escribir al SMC sin pasar por el helper; empujar a upstream (exelban/Stats); force push; commitear certificados, claves o perfiles de firma; borrar para siempre el Stats instalado de Sam.
+- Reemplazo del Stats oficial (aprobado por Sam 2026-11-13, se hace en T1 cuando el fork compile): cerrar Macs Fan Control durante las pruebas; desinstalar el helper del Stats oficial desde sus ajustes; cerrar Stats y mover /Applications/Stats.app a la Papelera; conservar ~/Library/Preferences/eu.exelban.Stats.plist; instalar el build del fork en /Applications. Queda una sola version (mismo bundle id eu.exelban.Stats).
 
 ## Success Criteria
 - Given el helper aprobado y un preset Medio (50), when Sam lo elige, then cada ventilador va a min + 0.5*(max-min) RPM (+-1 paso) y el popup marca Medio como activo.

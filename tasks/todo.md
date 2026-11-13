@@ -5,7 +5,7 @@ Comandos: build = xcodebuild -scheme Stats -destination 'platform=macOS' -config
 ## Fase 1: Base y riesgo
 
 ## Task 1: Spike del helper en macOS 27.2
-**Description:** Compilar Stats tal cual con firma de desarrollo y comprobar que el helper se instala y mueve un ventilador en el M4 Pro. Sin cambios de codigo; resultado anotado en tasks/plan.md.
+**Description:** Compilar Stats tal cual con firma de desarrollo, reemplazar el Stats oficial siguiendo el procedimiento de SPEC.md (Boundaries) y comprobar que el helper se instala y mueve un ventilador en el M4 Pro. Sin cambios de codigo; resultado anotado en tasks/plan.md.
 **Acceptance criteria:**
 - [ ] El helper queda registrado (sin EPERM de SMAppService)
 - [ ] Poner un ventilador en manual cambia los RPM leidos; volver a Automatico los devuelve

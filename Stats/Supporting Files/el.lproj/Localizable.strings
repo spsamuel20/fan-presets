@@ -167,7 +167,10 @@
 "Pause the Stats" = "Παύση του Stats";
 "Resume the Stats" = "Ξαναρχίζω το Stats";
 "Combined modules" = "Συνένωση ενοτήτων";
-"Show icon instead of widgets" = "Εμφάνιση εικονιδίου αντί για widgets";
+"App icon" = "App icon";
+"Mini bars" = "Mini bars";
+"Concentric rings" = "Concentric rings";
+"Arc dial" = "Arc dial";
 "Combined details" = "Συνδυασμένες λεπτομέρειες"; // gemma4:31b
 "Spacing" = "Κενό";
 "Choose file" = "Επιλογή αρχείου"; // gemma4:31b
@@ -570,6 +573,11 @@
 "Get notified when a device goes offline or hits a threshold" = "Λάβετε ειδοποίηση όταν μια συσκευή αποσυνδεθεί ή φτάσει ένα όριο"; // qwen3.8:27b
 "It is not recommended to enable remote control unless you know what you are doing." = "Δεν συνιστάται η ενεργοποίηση του απομακρυσμένου ελέγχου εκτός αν γνωρίζετε τι κάνετε."; // qwen3.8:27b
 "Live CPU, RAM, disk and network metrics" = "Ζωντανές μετρήσεις CPU, RAM, δίσκου και δικτύου"; // qwen3.8:27b
+"Alternate details on click" = "Alternate details on click";
+"Gradient fill" = "Gradient fill";
+"Hold Option or Shift, or both." = "Hold Option or Shift, or both.";
+"Memory usage history" = "Memory usage history";
+"Menu bar" = "Menu bar";
 "Login to System Stats to see your devices" = "Συνδεθείτε στο System Stats για να δείτε τις συσκευές σας"; // qwen3.8:27b
 "Monitor HTTP, ICMP and custom endpoints" = "Παρακολούθηση HTTP, ICMP και προσαρμοσμένων τελείων"; // qwen3.8:27b
 "Monitor and control your Macs from anywhere. Sign in to your System Stats account to see all your devices and hosts in one place." = "Παρακολουθείτε και ελέγχετε τα Mac σας από οπουδήποτε. Συνδεθείτε στον λογαριασμό σας System Stats για να δείτε όλες τις συσκευές και τους ξενιστές σας σε ένα σημείο."; // qwen3.8:27b

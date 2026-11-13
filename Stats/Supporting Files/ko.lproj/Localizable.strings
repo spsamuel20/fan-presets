@@ -167,7 +167,10 @@
 "Pause the Stats" = "Stats 일시정지";
 "Resume the Stats" = "Stats 재개";
 "Combined modules" = "전체 모듈";
-"Show icon instead of widgets" = "위젯 대신 아이콘 표시";
+"App icon" = "App icon";
+"Mini bars" = "Mini bars";
+"Concentric rings" = "Concentric rings";
+"Arc dial" = "Arc dial";
 "Combined details" = "전체 세부 정보";
 "Spacing" = "간격";
 "Choose file" = "파일 선택";
@@ -570,6 +573,11 @@
 "Get notified when a device goes offline or hits a threshold" = "장치가 오프라인 상태가 되거나 임계값에 도달하면 알림을 받습니다"; // qwen3.8:27b
 "It is not recommended to enable remote control unless you know what you are doing." = "무엇을 하는지 알지 못한다면 원격 제어를 활성화하지 않는 것이 좋습니다."; // qwen3.8:27b
 "Live CPU, RAM, disk and network metrics" = "실시간 CPU, RAM, 디스크 및 네트워크 지표"; // qwen3.8:27b
+"Alternate details on click" = "Alternate details on click";
+"Gradient fill" = "Gradient fill";
+"Hold Option or Shift, or both." = "Hold Option or Shift, or both.";
+"Memory usage history" = "Memory usage history";
+"Menu bar" = "Menu bar";
 "Login to System Stats to see your devices" = "System Stats에 로그인하여 기기를 확인하세요"; // qwen3.8:27b
 "Monitor HTTP, ICMP and custom endpoints" = "HTTP, ICMP 및 사용자 정의 엔드포인트 모니터링"; // qwen3.8:27b
 "Monitor and control your Macs from anywhere. Sign in to your System Stats account to see all your devices and hosts in one place." = "어디서나 Mac을 모니터링하고 제어하세요. System Stats 계정에 로그인하여 모든 기기와 호스트를 한 곳에서 확인하세요."; // qwen3.8:27b

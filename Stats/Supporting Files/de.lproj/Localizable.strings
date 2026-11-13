@@ -167,7 +167,10 @@
 "Pause the Stats" = "Stats pausieren";
 "Resume the Stats" = "Stats fortsetzen";
 "Combined modules" = "Kombinierte Module";
-"Show icon instead of widgets" = "Symbol statt Widgets anzeigen";
+"App icon" = "App icon";
+"Mini bars" = "Mini bars";
+"Concentric rings" = "Concentric rings";
+"Arc dial" = "Arc dial";
 "Combined details" = "Kombinierte Details";
 "Spacing" = "Abstand";
 "Choose file" = "Datei auswählen";
@@ -570,6 +573,11 @@
 "Get notified when a device goes offline or hits a threshold" = "Benachrichtigung erhalten, wenn ein Gerät offline geht oder einen Schwellenwert erreicht"; // qwen3.8:27b
 "It is not recommended to enable remote control unless you know what you are doing." = "Es wird nicht empfohlen, die Fernsteuerung zu aktivieren, es sei denn, Sie wissen, was Sie tun."; // qwen3.8:27b
 "Live CPU, RAM, disk and network metrics" = "Live-Metriken für CPU, RAM, Festplatte und Netzwerk"; // qwen3.8:27b
+"Alternate details on click" = "Alternate details on click";
+"Gradient fill" = "Gradient fill";
+"Hold Option or Shift, or both." = "Hold Option or Shift, or both.";
+"Memory usage history" = "Memory usage history";
+"Menu bar" = "Menu bar";
 "Login to System Stats to see your devices" = "Anmelden bei System Stats, um Ihre Geräte anzuzeigen"; // qwen3.8:27b
 "Monitor HTTP, ICMP and custom endpoints" = "Überwache HTTP-, ICMP- und benutzerdefinierte Endpunkte"; // qwen3.8:27b
 "Monitor and control your Macs from anywhere. Sign in to your System Stats account to see all your devices and hosts in one place." = "Überwachen und steuern Sie Ihre Macs von überall. Melden Sie sich bei Ihrem System Stats-Konto an, um alle Ihre Geräte und Hosts an einem Ort zu sehen."; // qwen3.8:27b

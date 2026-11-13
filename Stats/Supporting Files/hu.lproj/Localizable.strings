@@ -167,7 +167,10 @@
 "Pause the Stats" = "Stats felfüggesztése";
 "Resume the Stats" = "Stats folytatása";
 "Combined modules" = "Egyesített modulok";
-"Show icon instead of widgets" = "Ikon megjelenítése widgetek helyett";
+"App icon" = "App icon";
+"Mini bars" = "Mini bars";
+"Concentric rings" = "Concentric rings";
+"Arc dial" = "Arc dial";
 "Combined details" = "Kombinált részletek"; // gemma4:31b
 "Spacing" = "Helyköz";
 "Choose file" = "Fájl választása"; // gemma4:31b
@@ -570,6 +573,11 @@
 "Get notified when a device goes offline or hits a threshold" = "Értesítést kapsz, amikor egy eszköz offline lesz vagy eléri a küszöbértéket"; // qwen3.8:27b
 "It is not recommended to enable remote control unless you know what you are doing." = "Nem ajánlott a távvezérlés engedélyezése, hacsak nem tudod, mit csinálsz."; // qwen3.8:27b
 "Live CPU, RAM, disk and network metrics" = "Élő CPU, RAM, lemez és hálózati metrikák"; // qwen3.8:27b
+"Alternate details on click" = "Alternate details on click";
+"Gradient fill" = "Gradient fill";
+"Hold Option or Shift, or both." = "Hold Option or Shift, or both.";
+"Memory usage history" = "Memory usage history";
+"Menu bar" = "Menu bar";
 "Login to System Stats to see your devices" = "Bejelentkezés a System Stats-ba az eszközöid megtekintéséhez"; // qwen3.8:27b
 "Monitor HTTP, ICMP and custom endpoints" = "HTTP, ICMP és egyedi végpontok figyelése"; // qwen3.8:27b
 "Monitor and control your Macs from anywhere. Sign in to your System Stats account to see all your devices and hosts in one place." = "Kövesd nyomon és irányítsd a Macjeidet bárhol. Jelentkezz be a System Stats fiókodba, hogy egy helyen lásd az összes eszközödet és hostodat."; // qwen3.8:27b

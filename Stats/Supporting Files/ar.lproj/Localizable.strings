@@ -167,7 +167,10 @@
 "Pause the Stats" = "إيقاف الإحصاءات";
 "Resume the Stats" = "استئناف الإحصاءات";
 "Combined modules" = "الوحدات المجتمعة";
-"Show icon instead of widgets" = "إظهار الأيقونة بدلاً من عناصر الواجهة";
+"App icon" = "App icon";
+"Mini bars" = "Mini bars";
+"Concentric rings" = "Concentric rings";
+"Arc dial" = "Arc dial";
 "Combined details" = "تفاصيل مجمعة"; // translategemma:4b
 "Spacing" = "التباعد";
 "Choose file" = "اختيار ملف"; // gemma4:31b
@@ -570,6 +573,11 @@
 "Get notified when a device goes offline or hits a threshold" = "احصل على إشعار عندما يصبح الجهاز غير متصل أو يصل إلى حد معين"; // qwen3.8:27b
 "It is not recommended to enable remote control unless you know what you are doing." = "لا يُنصح بتفعيل التحكم عن بُعد إلا إذا كنت تعرف ما تفعله."; // qwen3.8:27b
 "Live CPU, RAM, disk and network metrics" = "مقاييس مباشرة لـ CPU وRAM والقرص والشبكة"; // qwen3.8:27b
+"Alternate details on click" = "Alternate details on click";
+"Gradient fill" = "Gradient fill";
+"Hold Option or Shift, or both." = "Hold Option or Shift, or both.";
+"Memory usage history" = "Memory usage history";
+"Menu bar" = "Menu bar";
 "Login to System Stats to see your devices" = "سجّل الدخول إلى System Stats لعرض أجهزتك"; // qwen3.8:27b
 "Monitor HTTP, ICMP and custom endpoints" = "مراقبة HTTP و ICMP ونقاط النهاية المخصصة"; // qwen3.8:27b
 "Monitor and control your Macs from anywhere. Sign in to your System Stats account to see all your devices and hosts in one place." = "راقب Macs وتحكّم بها من أي مكان. سجّل الدخول إلى حساب System Stats الخاص بك لعرض جميع أجهزتك ومضيفاتك في مكان واحد."; // qwen3.8:27b

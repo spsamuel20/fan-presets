@@ -167,7 +167,10 @@
 "Pause the Stats" = "Pauziraj Stats"; // gemma4:31b
 "Resume the Stats" = "Nastavi Stats"; // gemma4:31b
 "Combined modules" = "Kombinirani moduli"; // gemma4:31b
-"Show icon instead of widgets" = "Prikaži ikonu umjesto widgeta";
+"App icon" = "App icon";
+"Mini bars" = "Mini bars";
+"Concentric rings" = "Concentric rings";
+"Arc dial" = "Arc dial";
 "Combined details" = "Kombinirani detalji"; // gemma4:31b
 "Spacing" = "Razmak"; // translategemma:4b
 "Choose file" = "Odaberi datoteku"; // gemma4:31b
@@ -570,6 +573,11 @@
 "Get notified when a device goes offline or hits a threshold" = "Primite obavijest kada uređaj postane nedostupan ili dostigne prag"; // qwen3.8:27b
 "It is not recommended to enable remote control unless you know what you are doing." = "Ne preporučuje se omogućiti daljinsko upravljanje osim ako ne znate što radite."; // qwen3.8:27b
 "Live CPU, RAM, disk and network metrics" = "Užive metrike CPU, RAM, diska i mreže"; // qwen3.8:27b
+"Alternate details on click" = "Alternate details on click";
+"Gradient fill" = "Gradient fill";
+"Hold Option or Shift, or both." = "Hold Option or Shift, or both.";
+"Memory usage history" = "Memory usage history";
+"Menu bar" = "Menu bar";
 "Login to System Stats to see your devices" = "Prijavite se u System Stats da biste vidjeli svoje uređaje"; // qwen3.8:27b
 "Monitor HTTP, ICMP and custom endpoints" = "Praćenje HTTP, ICMP i prilagođenih točaka pristupa"; // qwen3.8:27b
 "Monitor and control your Macs from anywhere. Sign in to your System Stats account to see all your devices and hosts in one place." = "Pratite i upravljajte svojim Macovima od bilo gdje. Prijavite se na svoj račun System Stats da biste vidjeli sve svoje uređaje i hostove na jednom mjestu."; // qwen3.8:27b

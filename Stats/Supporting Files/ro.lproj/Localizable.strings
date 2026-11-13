@@ -167,7 +167,10 @@
 "Pause the Stats" = "Pauzează Stats"; // gemma4:31b
 "Resume the Stats" = "Reluați Stats"; // gemma4:31b
 "Combined modules" = "Module combinate"; // gemma4:31b
-"Show icon instead of widgets" = "Afișează pictograma în locul widgeturilor";
+"App icon" = "App icon";
+"Mini bars" = "Mini bars";
+"Concentric rings" = "Concentric rings";
+"Arc dial" = "Arc dial";
 "Combined details" = "Detalii combinate"; // translategemma:4b
 "Spacing" = "Spațiere"; // gemma4:31b
 "Choose file" = "Alegeți fișierul"; // gemma4:31b
@@ -570,6 +573,11 @@
 "Get notified when a device goes offline or hits a threshold" = "Primești o notificare când un dispozitiv devine offline sau atinge un prag"; // qwen3.8:27b
 "It is not recommended to enable remote control unless you know what you are doing." = "Nu este recomandat să activați controlul la distanță dacă nu știți ce faceți."; // qwen3.8:27b
 "Live CPU, RAM, disk and network metrics" = "Metrici în direct pentru CPU, RAM, disc și rețea"; // qwen3.8:27b
+"Alternate details on click" = "Alternate details on click";
+"Gradient fill" = "Gradient fill";
+"Hold Option or Shift, or both." = "Hold Option or Shift, or both.";
+"Memory usage history" = "Memory usage history";
+"Menu bar" = "Menu bar";
 "Login to System Stats to see your devices" = "Conectați-vă la System Stats pentru a vă vedea dispozitivele"; // qwen3.8:27b
 "Monitor HTTP, ICMP and custom endpoints" = "Monitorizează HTTP, ICMP și puncte de acces personalizate"; // qwen3.8:27b
 "Monitor and control your Macs from anywhere. Sign in to your System Stats account to see all your devices and hosts in one place." = "Monitorizați și controlați Mac-urile dvs. de oriunde. Conectați-vă la contul dvs. System Stats pentru a vă vedea toate dispozitivele și gazdele într-un singur loc."; // qwen3.8:27b

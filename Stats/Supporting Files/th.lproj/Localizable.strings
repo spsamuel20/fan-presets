@@ -167,7 +167,10 @@
 "Pause the Stats" = "หยุด Stats";
 "Resume the Stats" = "เริ่มต้น Stats";
 "Combined modules" = "โมดูลผสม";
-"Show icon instead of widgets" = "แสดงไอคอนแทนวิดเจ็ต";
+"App icon" = "App icon";
+"Mini bars" = "Mini bars";
+"Concentric rings" = "Concentric rings";
+"Arc dial" = "Arc dial";
 "Combined details" = "รายละเอียดรวม"; // gemma4:31b
 "Spacing" = "ระยะห่าง"; // translategemma:4b
 "Choose file" = "เลือกไฟล์"; // translategemma:4b
@@ -570,6 +573,11 @@
 "Get notified when a device goes offline or hits a threshold" = "รับการแจ้งเตือนเมื่ออุปกรณ์ออฟไลน์หรือถึงเกณฑ์"; // qwen3.8:27b
 "It is not recommended to enable remote control unless you know what you are doing." = "ไม่แนะนำให้เปิดใช้งานการควบคุมระยะไกล เว้นแต่คุณจะรู้ว่าคุณกำลังทำอะไรอยู่"; // qwen3.8:27b
 "Live CPU, RAM, disk and network metrics" = "เมตริกแบบเรียลไทม์ของ CPU, RAM, ดิสก์ และเครือข่าย"; // qwen3.8:27b
+"Alternate details on click" = "Alternate details on click";
+"Gradient fill" = "Gradient fill";
+"Hold Option or Shift, or both." = "Hold Option or Shift, or both.";
+"Memory usage history" = "Memory usage history";
+"Menu bar" = "Menu bar";
 "Login to System Stats to see your devices" = "เข้าสู่ระบบ System Stats เพื่อดูอุปกรณ์ของคุณ"; // qwen3.8:27b
 "Monitor HTTP, ICMP and custom endpoints" = "ตรวจสอบ HTTP, ICMP และจุดปลายทางที่กำหนดเอง"; // qwen3.8:27b
 "Monitor and control your Macs from anywhere. Sign in to your System Stats account to see all your devices and hosts in one place." = "ติดตามและควบคุม Mac ของคุณได้จากทุกที่. เข้าสู่ระบบบัญชี System Stats ของคุณเพื่อดูอุปกรณ์และโฮสต์ทั้งหมดของคุณในที่เดียว."; // qwen3.8:27b

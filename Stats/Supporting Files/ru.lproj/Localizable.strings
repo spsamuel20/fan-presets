@@ -167,7 +167,10 @@
 "Pause the Stats" = "Приостановить Stats";
 "Resume the Stats" = "Возобновить Stats";
 "Combined modules" = "Комбинированные модули";
-"Show icon instead of widgets" = "Показывать значок вместо виджетов";
+"App icon" = "App icon";
+"Mini bars" = "Mini bars";
+"Concentric rings" = "Concentric rings";
+"Arc dial" = "Arc dial";
 "Combined details" = "Комбинированные детали";
 "Spacing" = "Интервал";
 "Choose file" = "Выбрать файл";
@@ -570,6 +573,11 @@
 "Get notified when a device goes offline or hits a threshold" = "Уведомлять, когда устройство отключается или достигает порога"; // qwen3.8:27b
 "It is not recommended to enable remote control unless you know what you are doing." = "Не рекомендуется включать удалённое управление, если вы не знаете, что делаете."; // qwen3.8:27b
 "Live CPU, RAM, disk and network metrics" = "Живые метрики CPU, RAM, диска и сети"; // qwen3.8:27b
+"Alternate details on click" = "Alternate details on click";
+"Gradient fill" = "Gradient fill";
+"Hold Option or Shift, or both." = "Hold Option or Shift, or both.";
+"Memory usage history" = "Memory usage history";
+"Menu bar" = "Menu bar";
 "Login to System Stats to see your devices" = "Войдите в System Stats, чтобы увидеть ваши устройства"; // qwen3.8:27b
 "Monitor HTTP, ICMP and custom endpoints" = "Мониторинг HTTP, ICMP и пользовательских конечных точек"; // qwen3.8:27b
 "Monitor and control your Macs from anywhere. Sign in to your System Stats account to see all your devices and hosts in one place." = "Мониторинг и управление вашими Mac из любого места. Войдите в свой аккаунт System Stats, чтобы увидеть все свои устройства и хосты в одном месте."; // qwen3.8:27b

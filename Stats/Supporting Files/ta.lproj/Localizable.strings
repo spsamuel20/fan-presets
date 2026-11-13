@@ -167,7 +167,10 @@
 "Pause the Stats" = "Stats-ஐ நிறுத்து";
 "Resume the Stats" = "Stats-ஐ மீண்டும் தொடங்கு";
 "Combined modules" = "ஒன்றிணைக்கப்பட்ட தொகுதிகள்";
-"Show icon instead of widgets" = "விட்ஜெட்டுகளுக்குப் பதிலாக ஐகானைக் காட்டு";
+"App icon" = "App icon";
+"Mini bars" = "Mini bars";
+"Concentric rings" = "Concentric rings";
+"Arc dial" = "Arc dial";
 "Combined details" = "ஒன்றிணைக்கப்பட்ட விவரங்கள்";
 "Spacing" = "விடைவெளி";
 "Choose file" = "கோப்பைத் தேர்ந்தெடு";
@@ -570,6 +573,11 @@
 "Get notified when a device goes offline or hits a threshold" = "ஒரு சாதனம் ஆஃப்லைனாகும்போது அல்லது ஒரு வரம்பை அடையும்போது அறிவிப்பு பெறுங்கள்"; // qwen3.8:27b
 "It is not recommended to enable remote control unless you know what you are doing." = "நீங்கள் என்ன செய்கிறீர்கள் என்று தெரியாதவரை, தூர கட்டுப்பாட்டை இயக்குவது பரிந்துரைக்கப்படுவதில்லை."; // qwen3.8:27b
 "Live CPU, RAM, disk and network metrics" = "நேரலை CPU, RAM, டிஸ்க் மற்றும் நெட்வொர்க் அளவீடுகள்"; // qwen3.8:27b
+"Alternate details on click" = "Alternate details on click";
+"Gradient fill" = "Gradient fill";
+"Hold Option or Shift, or both." = "Hold Option or Shift, or both.";
+"Memory usage history" = "Memory usage history";
+"Menu bar" = "Menu bar";
 "Login to System Stats to see your devices" = "System Stats இல் உள்நுழைந்து உங்கள் சாதனங்களைக் காணவும்"; // qwen3.8:27b
 "Monitor HTTP, ICMP and custom endpoints" = "HTTP, ICMP மற்றும் தனிப்பயன் எண்ட்பாய்ண்டுகளை கண்காணிக்கவும்"; // qwen3.8:27b
 "Monitor and control your Macs from anywhere. Sign in to your System Stats account to see all your devices and hosts in one place." = "எங்கிருந்தாலும் உங்கள் Macs-ஐ கண்காணிக்கவும் மற்றும் கட்டுப்படுத்தவும். உங்கள் அனைத்து சாதனங்களையும் ஹோஸ்ட்களையும் ஒரே இடத்தில் காண, உங்கள் System Stats கணக்கில் உள்நுழையவும்."; // qwen3.8:27b

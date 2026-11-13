@@ -167,7 +167,10 @@
 "Pause the Stats" = "Peata Stats";
 "Resume the Stats" = "Jätka Stats";
 "Combined modules" = "Kombineeritud moodulid";
-"Show icon instead of widgets" = "Näita vidinate asemel ikooni";
+"App icon" = "App icon";
+"Mini bars" = "Mini bars";
+"Concentric rings" = "Concentric rings";
+"Arc dial" = "Arc dial";
 "Combined details" = "Ühendatud andmed";
 "Spacing" = "Vahekaugus";
 "Choose file" = "Vali fail";
@@ -570,6 +573,11 @@
 "Get notified when a device goes offline or hits a threshold" = "Teavita mind, kui seade on võrgust väljas või ületab piirmäära"; // qwen3.8:27b
 "It is not recommended to enable remote control unless you know what you are doing." = "Ei ole soovitatav lubada kaugjuhtimist, kui te ei tea, mida teete."; // qwen3.8:27b
 "Live CPU, RAM, disk and network metrics" = "Reaalajas CPU, RAM, ketta ja võrgu meetrikad"; // qwen3.8:27b
+"Alternate details on click" = "Alternate details on click";
+"Gradient fill" = "Gradient fill";
+"Hold Option or Shift, or both." = "Hold Option or Shift, or both.";
+"Memory usage history" = "Memory usage history";
+"Menu bar" = "Menu bar";
 "Login to System Stats to see your devices" = "Logi sisse System Stats et näha oma seadmeid"; // qwen3.8:27b
 "Monitor HTTP, ICMP and custom endpoints" = "Jälgi HTTP, ICMP ja kohandatud lõpppunkte"; // qwen3.8:27b
 "Monitor and control your Macs from anywhere. Sign in to your System Stats account to see all your devices and hosts in one place." = "Jälgige ja haldage oma Mac'isid kõikjal. Logige sisse oma System Statsi kontole, et näha kõiki oma seadmeid ja hoste ühes kohas."; // qwen3.8:27b

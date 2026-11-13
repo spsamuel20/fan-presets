@@ -5,6 +5,8 @@ on:
     paths:
       - 'SMC/**'
       - 'Tests/SMC.swift'
+      - 'Tests/Presets.swift'
+      - 'Modules/Sensors/presets.swift'
       - 'Kit/scripts/run-smc-tests.py'
       - 'Kit/helpers.swift'
       - 'Makefile'
@@ -13,6 +15,8 @@ on:
     paths:
       - 'SMC/**'
       - 'Tests/SMC.swift'
+      - 'Tests/Presets.swift'
+      - 'Modules/Sensors/presets.swift'
       - 'Kit/scripts/run-smc-tests.py'
       - 'Kit/helpers.swift'
       - 'Makefile'

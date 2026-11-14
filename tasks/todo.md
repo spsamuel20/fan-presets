@@ -28,20 +28,20 @@ Comandos: build = xcodebuild -scheme Stats -destination 'platform=macOS' -config
 **Estimated scope:** S
 
 ## Checkpoint 1
-- [ ] Helper funciona en macOS 27.2
-- [ ] make test-smc verde
-- [ ] Revision con Sam
+- [x] Helper funciona en macOS 27.2
+- [x] make test-smc verde
+- [x] Revision con Sam
 
 ## Fase 2: Camino principal
 
 ## Task 3: Modelo de presets y porcentaje->RPM
 **Description:** FanPreset (nombre + porcentaje base + ajustes por id de ventilador), JSON, presets por defecto (Automatico, Silencioso 25, Medio 50, Alto 75, Maximo 100), Automatico no borrable. Mover la formula porcentaje->RPM que ya existe en popup.swift a presets.swift y hacer que popup.swift la use (una sola formula). presets.swift no importa AppKit ni Kit.
 **Acceptance criteria:**
-- [ ] rpm(50, min, max) = min + 0.5*(max-min); 120 -> 100 y -5 -> 0; ventilador sin ajuste usa el base
-- [ ] JSON ida y vuelta devuelve los mismos presets; Automatico siempre presente y no borrable
-- [ ] La sincronizacion de Stats sigue dando los mismos RPM que antes (misma formula)
+- [x] rpm(50, min, max) = min + 0.5*(max-min); 120 -> 100 y -5 -> 0; ventilador sin ajuste usa el base
+- [x] JSON ida y vuelta devuelve los mismos presets; Automatico siempre presente y no borrable
+- [x] La sincronizacion de Stats sigue dando los mismos RPM que antes (misma formula)
 **Verification:**
-- [ ] Tests pass: make test-smc
+- [x] Tests pass: make test-smc (9 presets)
 **Dependencies:** T2
 **Files likely touched:** Modules/Sensors/presets.swift, Modules/Sensors/popup.swift, Tests/Presets.swift
 **Estimated scope:** S

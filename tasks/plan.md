@@ -30,7 +30,7 @@ elegibles desde el popup de la barra de menu, con salvaguarda termica (sube al m
 ### Checkpoint 1: helper funciona en el M4 Pro; make test-smc verde con la prueba nueva
 
 ### Fase 2: Camino principal
-- [ ] T3: Modelo de presets y conversion porcentaje->RPM
+- [x] T3: Modelo de presets y conversion porcentaje->RPM. FanPresets.rpm es la unica formula (la sincronizacion de popup.swift la usa); Automatico se identifica por nombre, va siempre primero y no se borra; JSON ilegible -> presets por defecto
 - [ ] T4: Elegir preset desde el popup
 - [ ] T5: Temperatura en C con nombre del sensor en la barra
 ### Checkpoint 2: Sam elige Medio desde la barra y los RPM coinciden

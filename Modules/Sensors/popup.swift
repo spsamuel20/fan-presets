@@ -865,7 +865,7 @@ internal class FanView: NSStackView {
         guard self.syncState else { return }
         var speed = notification.userInfo?["speed"] as? Int
         if let percentage = notification.userInfo?["percentage"] as? Int {
-            speed = ((Int(self.fan.maxSpeed - self.fan.minSpeed)*percentage)/100) + Int(self.fan.minSpeed)
+            speed = FanPresets.rpm(percent: percentage, min: self.fan.minSpeed, max: self.fan.maxSpeed)
         }
         
         guard let speed, self.fan.customSpeed != speed else { return }

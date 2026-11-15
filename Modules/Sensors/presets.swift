@@ -20,6 +20,10 @@ public struct FanPreset: Codable, Equatable {
     }
 }
 
+public enum FanGuardAction: Equatable {
+    case none, maximum, automatic
+}
+
 public enum FanPresets {
     public static let automaticName = "Automático"
     // Hands control back to macOS; its percent is never sent to a fan.
@@ -43,6 +47,15 @@ public enum FanPresets {
 
     public static func target(_ preset: FanPreset, fanId: Int, min: Double, max: Double) -> Int {
         rpm(percent: preset.percent(for: fanId), min: min, max: max)
+    }
+    
+    // Thermal guard: only acts while some fan is under manual control (preset or slider).
+    // No valid CPU/GPU reading -> back to macOS; hottest >= limit -> maximum, once, until Sam
+    // chooses again (tripped). It cannot be turned off.
+    public static func guardAction(manual: Bool, tripped: Bool, temperatures: [Double], limit: Double) -> FanGuardAction {
+        guard manual else { return .none }
+        guard let hottest = temperatures.filter({ $0 > 0 }).max() else { return .automatic }
+        return hottest >= limit && !tripped ? .maximum : .none
     }
     
     public static func encode(_ presets: [FanPreset]) -> Data? {

@@ -20,6 +20,7 @@ elegibles desde el popup de la barra de menu, con salvaguarda termica (sube al m
 - H5 (revision del PR #1): la salvaguarda tambien vigila el slider manual; presets.swift no usa Store (el arnes no compila Kit); una sola formula porcentaje->RPM, reutilizada de popup.swift.
 - H6 (T1): la app y el helper fijaban el equipo de firma de upstream (RP2S87B72W) y certificados Developer ID. Se cambio al equipo de Sam (T2UYT4U698) con requisito `anchor apple generic and identifier ... and certificate leaf[subject.OU] = T2UYT4U698`. La condicion original (`A or B and ...`) aceptaba cualquier certificado de Mac App Store sin mirar el equipo. Bundle ids sin cambio: no hacen falta perfiles.
 - H7 (T1): el actualizador de Stats ("Silent" por defecto) instalaria la version oficial encima del fork. En el Mac de Sam se dejo `update-interval = Never`.
+- H8 (T4): SMCHelper.setFanMode/setFanSpeed no confirmaban nada; se les agrego completion opcional (true solo si el helper responde). Los llamadores viejos no cambian. Presets se leen en popup.swift (no main.swift): ahi vive la fila y se relee en cada setup.
 - H3: Stats ya maneja willTerminate en Modules/Sensors/main.swift: punto de enganche para el fail-safe de salida.
 
 ## Task List (detalle en tasks/todo.md)

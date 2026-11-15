@@ -41,6 +41,10 @@ public enum FanPresets {
         ((Int(max - min) * clamp(percent)) / 100) + Int(min)
     }
 
+    public static func target(_ preset: FanPreset, fanId: Int, min: Double, max: Double) -> Int {
+        rpm(percent: preset.percent(for: fanId), min: min, max: max)
+    }
+    
     public static func encode(_ presets: [FanPreset]) -> Data? {
         try? JSONEncoder().encode(presets)
     }

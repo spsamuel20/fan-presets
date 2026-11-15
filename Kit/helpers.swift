@@ -1134,21 +1134,40 @@ public class SMCHelper {
     
     private var connection: NSXPCConnection? = nil
     
-    public func setFanSpeed(_ id: Int, speed: Int) {
-        guard let helper = self.helper(nil) else { return }
+    // completion(true) only when the helper confirms the write; called at most once.
+    public func setFanSpeed(_ id: Int, speed: Int, completion: ((Bool) -> Void)? = nil) {
+        let done = SMCHelper.once(completion)
+        guard let helper = self.helper(done) else { return }
         helper.setFanSpeed(id: id, value: speed) { result in
             if let result, !result.isEmpty {
                 NSLog("set fan speed: \(result)")
             }
+            done?(result != nil)
         }
     }
     
-    public func setFanMode(_ id: Int, mode: Int) {
-        guard let helper = self.helper(nil) else { return }
+    public func setFanMode(_ id: Int, mode: Int, completion: ((Bool) -> Void)? = nil) {
+        let done = SMCHelper.once(completion)
+        guard let helper = self.helper(done) else { return }
         helper.setFanMode(id: id, mode: mode) { result in
             if let result, !result.isEmpty {
                 NSLog("set fan mode: \(result)")
             }
+            done?(result != nil)
+        }
+    }
+    
+    // An XPC error and a late reply must count as only one result.
+    private static func once(_ completion: ((Bool) -> Void)?) -> ((Bool) -> Void)? {
+        guard let completion else { return nil }
+        let lock = NSLock()
+        var called = false
+        return { ok in
+            lock.lock()
+            let first = !called
+            called = true
+            lock.unlock()
+            if first { completion(ok) }
         }
     }
     

@@ -118,12 +118,19 @@ public class Sensors: Module {
                     if let fan = active as? Fan, self.fanValueState == .percentage {
                         value = Double(fan.percentage)/100
                         unit = "%"
+                    } else if active.type == .temperature {
+                        unit = UnitTemperature.current == .fahrenheit ? "°F" : "°C"
                     }
                     if value > 999 {
                         unit = ""
                     }
                     widget.setValue(value)
                     widget.setSuffix(unit)
+                    // Hovering the menu bar shows which sensor is on display.
+                    let tip = "\(active.name): \(active.formattedValue)"
+                    DispatchQueue.main.async {
+                        if widget.toolTip != tip { widget.toolTip = tip }
+                    }
                 }
             case let widget as StackWidget:
                 var list: [Stack_t] = []

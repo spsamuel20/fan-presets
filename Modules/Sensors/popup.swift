@@ -15,6 +15,8 @@ import Kit
 extension Notification.Name {
     // A fan was changed by hand (slider, min/max or mode buttons): no preset is active anymore.
     static let fanManualControl = Notification.Name("fanManualControl")
+    // The preset editor saved a new list in fan_presets.
+    static let fanPresetsChanged = Notification.Name("fanPresetsChanged")
 }
 
 internal class Popup: PopupWrapper {
@@ -67,6 +69,7 @@ internal class Popup: PopupWrapper {
         NotificationCenter.default.addObserver(self, selector: #selector(self.checkFanModesAndResetFtst), name: .checkFanModes, object: nil)
         #endif
         NotificationCenter.default.addObserver(self, selector: #selector(self.manualFanControl), name: .fanManualControl, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(self.reloadPresets), name: .fanPresetsChanged, object: nil)
     }
     
     deinit {
@@ -243,8 +246,6 @@ internal class Popup: PopupWrapper {
     // MARK: - Presets
     
     private func presetRow() -> NSView {
-        self.presets = FanPresets.decode(Store.shared.data(key: "fan_presets"))
-        
         let row = NSStackView(frame: NSRect(x: 0, y: 0, width: self.frame.width, height: 30))
         row.widthAnchor.constraint(equalToConstant: self.frame.width).isActive = true
         row.heightAnchor.constraint(equalToConstant: row.bounds.height).isActive = true
@@ -260,16 +261,26 @@ internal class Popup: PopupWrapper {
         button.font = NSFont.systemFont(ofSize: 12)
         button.target = self
         button.action = #selector(self.choosePreset)
-        self.presets.forEach { button.addItem(withTitle: $0.name) }
-        button.addItem(withTitle: "Personalizado")
-        button.lastItem?.isEnabled = false
         
         row.addArrangedSubview(label)
         row.addArrangedSubview(button)
         self.presetButton = button
-        self.showActivePreset()
+        self.reloadPresets()
         
         return row
+    }
+    
+    @objc private func reloadPresets() {
+        self.presets = FanPresets.decode(Store.shared.data(key: "fan_presets"))
+        guard let button = self.presetButton else { return }
+        button.removeAllItems()
+        self.presets.forEach { button.addItem(withTitle: $0.name) }
+        button.addItem(withTitle: "Personalizado")
+        button.lastItem?.isEnabled = false
+        if let name = self.activePreset, !self.presets.contains(where: { $0.name == name }) {
+            self.activePreset = nil
+        }
+        self.showActivePreset()
     }
     
     private func showActivePreset() {

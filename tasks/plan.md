@@ -33,7 +33,7 @@ elegibles desde el popup de la barra de menu, con salvaguarda termica (sube al m
 ### Fase 2: Camino principal
 - [x] T3: Modelo de presets y conversion porcentaje->RPM. FanPresets.rpm es la unica formula (la sincronizacion de popup.swift la usa); Automatico se identifica por nombre, va siempre primero y no se borra; JSON ilegible -> presets por defecto
 - [x] T4: Elegir preset desde el popup. Probado en el M4 Pro: Medio 5071 RPM, Maximo 7826, Automatico vuelve a auto3. Sync 30/70 y helper ausente cubiertos por codigo (sin syncFansControl; alerta si no esta instalado); se prueban a mano con el editor (T8)
-- [ ] T5: Temperatura en C con nombre del sensor en la barra
+- [x] T5: Temperatura en C con nombre del sensor en la barra. Ya existia el widget Mini y "Sensor to show"; se agrego la unidad C/F y el nombre en el tooltip. Sam usa Hot CPU
 ### Checkpoint 2: Sam elige Medio desde la barra y los RPM coinciden
 
 ### Fase 3: Seguridad

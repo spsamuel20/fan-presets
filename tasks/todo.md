@@ -62,11 +62,11 @@ Comandos: build = xcodebuild -scheme Stats -destination 'platform=macOS' -config
 ## Task 5: Temperatura en C con nombre del sensor
 **Description:** Que el widget de Sensores en la barra muestre grados C y que el popup diga que sensor es (Stats ya permite elegirlo). Primero verificar cuanto ya existe; cambiar lo minimo.
 **Acceptance criteria:**
-- [ ] La barra muestra la temperatura en C
-- [ ] El nombre del sensor mostrado es visible para Sam
+- [x] La barra muestra la temperatura en C
+- [x] El nombre del sensor mostrado es visible para Sam (tooltip)
 **Verification:**
-- [ ] Build succeeds
-- [ ] Manual check en la barra de menu
+- [x] Build succeeds
+- [x] Manual check en la barra de menu (Sam, Hot CPU, 2026-11-15)
 **Dependencies:** T1
 **Files likely touched:** Modules/Sensors/main.swift o popup.swift (por confirmar)
 **Estimated scope:** XS-S

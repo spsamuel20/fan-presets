@@ -298,6 +298,8 @@ internal class Popup: PopupWrapper {
             return
         }
         
+        NotificationCenter.default.post(name: .fanManualControl, object: nil)
+        
         let group = DispatchGroup()
         var success = true
         self.fanViews.filter({ $0.fan.maxSpeed != $0.fan.minSpeed }).forEach { view in
@@ -325,6 +327,22 @@ internal class Popup: PopupWrapper {
             }
             self.showActivePreset()
         }
+    }
+    
+    // Applies the thermal guard through the fan views so the popup shows the real state.
+    // Returns false when there is no fan view (the caller then talks to the helper).
+    internal func applyGuard(_ action: FanGuardAction) -> Bool {
+        let views = self.fanViews.filter({ $0.fan.maxSpeed != $0.fan.minSpeed })
+        guard !views.isEmpty, action != .none else { return false }
+        views.forEach { view in
+            view.applyPreset(rpm: action == .maximum ? Int(view.fan.maxSpeed) : nil) { _ in }
+        }
+        if action == .automatic {
+            NotificationCenter.default.post(name: .checkFanModes, object: nil)
+        }
+        self.activePreset = action == .automatic ? FanPresets.automaticName : nil
+        self.showActivePreset()
+        return true
     }
     
     // MARK: - Settings

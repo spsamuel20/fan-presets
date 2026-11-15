@@ -24,6 +24,7 @@ public class Sensors: Module {
     }
     
     private var selectedSensor: String
+    private var guardTripped: Bool = false // main thread only
     
     public init() {
         self.settingsView = Settings(.sensors)
@@ -85,6 +86,53 @@ public class Sensors: Module {
         }
         
         self.setReaders([self.sensorsReader])
+        
+        NotificationCenter.default.addObserver(self, selector: #selector(self.fanChosen), name: .fanManualControl, object: nil)
+    }
+    
+    // Sam chose a preset or moved a fan: the guard may trip again.
+    @objc private func fanChosen() {
+        self.guardTripped = false
+    }
+    
+    private func checkFanGuard(_ sensors: [Sensor_p]) {
+        let fans = sensors.compactMap({ $0 as? Fan }).filter({ !$0.isComputed })
+        let manual = fans.contains(where: { !($0.customMode?.isAutomatic ?? true) })
+        let temperatures = sensors.filter({ $0.type == .temperature && ($0.group == .CPU || $0.group == .GPU) }).map({ $0.value })
+        let limit = Double(Store.shared.int(key: "fan_guard_limit", defaultValue: 90))
+        
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            if !manual {
+                self.guardTripped = false
+            }
+            let action = FanPresets.guardAction(manual: manual, tripped: self.guardTripped, temperatures: temperatures, limit: limit)
+            guard action != .none else { return }
+            
+            if action == .maximum {
+                self.guardTripped = true
+            }
+            if !self.popupView.applyGuard(action) {
+                fans.forEach { fan in
+                    var fan = fan
+                    let mode: FanMode = action == .maximum ? .forced : .automatic
+                    fan.customMode = mode
+                    SMCHelper.shared.setFanMode(fan.id, mode: mode.rawValue)
+                    if action == .maximum {
+                        SMCHelper.shared.setFanSpeed(fan.id, speed: Int(fan.maxSpeed))
+                    }
+                }
+                if action == .automatic {
+                    NotificationCenter.default.post(name: .checkFanModes, object: nil)
+                }
+            }
+            
+            let hottest = temperatures.filter({ $0 > 0 }).max().map({ temperature($0) }) ?? ""
+            _ = showNotification(
+                title: action == .maximum ? "Ventiladores al máximo" : "Ventiladores en automático",
+                subtitle: action == .maximum ? "CPU/GPU a \(hottest), límite \(temperature(limit))." : "Se perdió la lectura de temperatura."
+            )
+        }
     }
     
     public override func willTerminate() {
@@ -102,6 +150,7 @@ public class Sensors: Module {
     private func usageCallback(_ raw: Sensors_List?) {
         guard let value = raw, self.enabled else { return }
         
+        self.checkFanGuard(value.sensors)
         self.popupView.usageCallback(value.sensors)
         self.portalView.usageCallback(value.sensors)
         self.notificationsView.usageCallback(value.sensors)

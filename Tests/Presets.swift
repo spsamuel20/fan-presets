@@ -82,4 +82,29 @@ final class PresetsTests: XCTestCase {
         XCTAssertEqual(FanPresets.remove("Medio", from: presets).map { $0.name },
                        [FanPresets.automaticName, "Silencioso", "Alto", "Máximo"])
     }
+    
+    func testGuardBelowLimitDoesNothing() {
+        XCTAssertEqual(FanPresets.guardAction(manual: true, tripped: false, temperatures: [60, 89], limit: 90), .none)
+    }
+    
+    func testGuardAtLimitGoesToMaximum() {
+        XCTAssertEqual(FanPresets.guardAction(manual: true, tripped: false, temperatures: [60, 90], limit: 90), .maximum)
+    }
+    
+    func testGuardWithoutReadingGoesToAutomatic() {
+        XCTAssertEqual(FanPresets.guardAction(manual: true, tripped: false, temperatures: [], limit: 90), .automatic)
+        // Zero or negative values are failed reads, not temperatures.
+        XCTAssertEqual(FanPresets.guardAction(manual: true, tripped: false, temperatures: [0, -1], limit: 90), .automatic)
+    }
+    
+    func testGuardIgnoresAutomatic() {
+        XCTAssertEqual(FanPresets.guardAction(manual: false, tripped: false, temperatures: [99], limit: 90), .none)
+        XCTAssertEqual(FanPresets.guardAction(manual: false, tripped: false, temperatures: [], limit: 90), .none)
+    }
+    
+    func testGuardStaysAtMaximumOnceTripped() {
+        XCTAssertEqual(FanPresets.guardAction(manual: true, tripped: true, temperatures: [95], limit: 90), .none)
+        XCTAssertEqual(FanPresets.guardAction(manual: true, tripped: true, temperatures: [50], limit: 90), .none)
+        XCTAssertEqual(FanPresets.guardAction(manual: true, tripped: true, temperatures: [], limit: 90), .automatic)
+    }
 }

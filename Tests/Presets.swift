@@ -23,6 +23,23 @@ final class PresetsTests: XCTestCase {
         }
     }
 
+    func testTargetUsesPresetPercentPerFan() {
+        let medio = FanPreset(name: "Medio", percent: 50, overrides: [:])
+        XCTAssertEqual(FanPresets.target(medio, fanId: 0, min: 1200, max: 5800), 3500)
+        let mixto = FanPreset(name: "Mixto", percent: 50, overrides: [0: 30, 1: 70])
+        XCTAssertEqual(FanPresets.target(mixto, fanId: 0, min: 1000, max: 6000), 2500)
+        XCTAssertEqual(FanPresets.target(mixto, fanId: 1, min: 1000, max: 6000), 4500)
+        XCTAssertEqual(FanPresets.target(mixto, fanId: 2, min: 1000, max: 6000), 3500)
+    }
+    
+    func testTargetStaysInsideReportedRange() {
+        let maximo = FanPreset(name: "Máximo", percent: 100, overrides: [:])
+        // A bad reading with max below min still lands between both values.
+        XCTAssertEqual(FanPresets.target(maximo, fanId: 0, min: 5000, max: 1000), 1000)
+        let quiet = FanPreset(name: "Q", percent: 0, overrides: [:])
+        XCTAssertEqual(FanPresets.target(quiet, fanId: 0, min: 5000, max: 1000), 5000)
+    }
+    
     func testFanWithoutOverrideUsesBase() {
         let preset = FanPreset(name: "Mixto", percent: 40, overrides: [0: 30, 1: 120])
         XCTAssertEqual(preset.percent(for: 0), 30)

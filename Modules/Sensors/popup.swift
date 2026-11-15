@@ -12,6 +12,11 @@
 import Cocoa
 import Kit
 
+extension Notification.Name {
+    // A fan was changed by hand (slider, min/max or mode buttons): no preset is active anymore.
+    static let fanManualControl = Notification.Name("fanManualControl")
+}
+
 internal class Popup: PopupWrapper {
     private var list: [String: NSView] = [:]
     
@@ -26,6 +31,11 @@ internal class Popup: PopupWrapper {
         get { Store.shared.bool(key: "Sensors_fanControl", defaultValue: true) }
         set { Store.shared.set(key: "Sensors_fanControl", value: newValue) }
     }
+    
+    private var presets: [FanPreset] = FanPresets.defaults
+    private var activePreset: String? = nil // nil = "Personalizado"
+    private var presetButton: NSPopUpButton? = nil
+    private var fanViews: [FanView] { self.list.values.compactMap { $0 as? FanView } }
     
     public init() {
         super.init(ModuleType.sensors, frame: NSRect( x: 0, y: 0, width: Constants.Popup.width, height: 0))
@@ -56,6 +66,7 @@ internal class Popup: PopupWrapper {
         #if arch(arm64)
         NotificationCenter.default.addObserver(self, selector: #selector(self.checkFanModesAndResetFtst), name: .checkFanModes, object: nil)
         #endif
+        NotificationCenter.default.addObserver(self, selector: #selector(self.manualFanControl), name: .fanManualControl, object: nil)
     }
     
     deinit {
@@ -100,6 +111,10 @@ internal class Popup: PopupWrapper {
             separator.widthAnchor.constraint(equalToConstant: Constants.Popup.width).isActive = true
             self.addArrangedSubview(separator)
             
+            if fans.contains(where: { !$0.isComputed }) {
+                self.addArrangedSubview(self.presetRow())
+            }
+            
             let container = NSStackView()
             container.orientation = .vertical
             container.spacing = Constants.Popup.spacing
@@ -129,6 +144,7 @@ internal class Popup: PopupWrapper {
                 container.setFrameSize(NSSize(width: container.frame.width, height: h))
             }
             self.addArrangedSubview(container)
+            self.manualFanControl()
         }
         
         var types: [SensorType] = []
@@ -221,6 +237,93 @@ internal class Popup: PopupWrapper {
         if self.frame.size.height != h {
             self.setFrameSize(NSSize(width: self.frame.width, height: h))
             self.sizeCallback?(self.frame.size)
+        }
+    }
+    
+    // MARK: - Presets
+    
+    private func presetRow() -> NSView {
+        self.presets = FanPresets.decode(Store.shared.data(key: "fan_presets"))
+        
+        let row = NSStackView(frame: NSRect(x: 0, y: 0, width: self.frame.width, height: 30))
+        row.widthAnchor.constraint(equalToConstant: self.frame.width).isActive = true
+        row.heightAnchor.constraint(equalToConstant: row.bounds.height).isActive = true
+        row.orientation = .horizontal
+        row.edgeInsets = NSEdgeInsets(top: 0, left: Constants.Popup.margins, bottom: 0, right: Constants.Popup.margins)
+        
+        let label: NSTextField = TextView()
+        label.stringValue = "Preset"
+        
+        let button = NSPopUpButton(frame: .zero, pullsDown: false)
+        button.autoenablesItems = false
+        button.controlSize = .small
+        button.font = NSFont.systemFont(ofSize: 12)
+        button.target = self
+        button.action = #selector(self.choosePreset)
+        self.presets.forEach { button.addItem(withTitle: $0.name) }
+        button.addItem(withTitle: "Personalizado")
+        button.lastItem?.isEnabled = false
+        
+        row.addArrangedSubview(label)
+        row.addArrangedSubview(button)
+        self.presetButton = button
+        self.showActivePreset()
+        
+        return row
+    }
+    
+    private func showActivePreset() {
+        guard let button = self.presetButton else { return }
+        if let name = self.activePreset, let index = self.presets.firstIndex(where: { $0.name == name }) {
+            button.selectItem(at: index)
+        } else {
+            button.selectItem(at: button.numberOfItems - 1)
+        }
+    }
+    
+    // Hand changes leave no preset active, except when every fan is back to automatic.
+    @objc private func manualFanControl() {
+        let views = self.fanViews
+        self.activePreset = !views.isEmpty && views.allSatisfy({ $0.fan.mode.isAutomatic }) ? FanPresets.automaticName : nil
+        self.showActivePreset()
+    }
+    
+    @objc private func choosePreset(_ sender: NSPopUpButton) {
+        guard self.presets.indices.contains(sender.indexOfSelectedItem) else { return }
+        let preset = self.presets[sender.indexOfSelectedItem]
+        
+        guard SMCHelper.shared.isInstalled else {
+            self.showActivePreset()
+            showAlert("No se pudo aplicar \(preset.name)", "El helper de ventiladores no está instalado o aprobado.", .warning)
+            return
+        }
+        
+        let group = DispatchGroup()
+        var success = true
+        self.fanViews.filter({ $0.fan.maxSpeed != $0.fan.minSpeed }).forEach { view in
+            let fan = view.fan
+            let rpm = preset.isAutomatic ? nil : FanPresets.target(preset, fanId: fan.id, min: fan.minSpeed, max: fan.maxSpeed)
+            group.enter()
+            view.applyPreset(rpm: rpm) { ok in
+                DispatchQueue.main.async {
+                    success = success && ok
+                    group.leave()
+                }
+            }
+        }
+        
+        group.notify(queue: .main) { [weak self] in
+            guard let self else { return }
+            if success {
+                self.activePreset = preset.name
+                if preset.isAutomatic {
+                    NotificationCenter.default.post(name: .checkFanModes, object: nil)
+                }
+            } else {
+                self.activePreset = nil
+                showAlert("No se pudo aplicar \(preset.name)", "El helper no confirmó el cambio de los ventiladores.", .warning)
+            }
+            self.showActivePreset()
         }
     }
     
@@ -619,6 +722,7 @@ internal class FanView: NSStackView {
                 SMCHelper.shared.setFanMode(fan.id, mode: mode.rawValue)
             }
             self?.toggleControlView(mode == .forced)
+            self?.manualControl()
         }
         buttons.off = { [weak self] in
             if let fan = self?.fan {
@@ -631,6 +735,7 @@ internal class FanView: NSStackView {
                 self?.fan.customSpeed = 0
             }
             self?.toggleControlView(false)
+            self?.manualControl()
         }
         buttons.turbo = { [weak self] in
             if let fan = self?.fan {
@@ -643,6 +748,7 @@ internal class FanView: NSStackView {
                 self?.fan.customSpeed = Int(fan.maxSpeed)
             }
             self?.toggleControlView(false)
+            self?.manualControl()
         }
         
         view.addSubview(buttons)
@@ -759,6 +865,33 @@ internal class FanView: NSStackView {
         self.sizeCallback()
     }
     
+    // rpm nil = automatic. Never posts syncFansControl, so per-fan percentages survive sync.
+    internal func applyPreset(rpm: Int?, completion: @escaping (Bool) -> Void) {
+        let mode: FanMode = rpm == nil ? .automatic : .forced
+        self.fan.mode = mode
+        self.fan.customMode = mode
+        if let rpm {
+            self.fan.customSpeed = rpm
+        }
+        self.modeButtons?.show(mode)
+        self.toggleControlView(mode == .forced)
+        self.debouncer?.cancel()
+        if let rpm {
+            self.slider?.doubleValue = Double(rpm)
+            self.sliderValueField?.stringValue = "\(rpm) RPM"
+        }
+        
+        let id = self.fan.id
+        SMCHelper.shared.setFanMode(id, mode: mode.rawValue) { ok in
+            guard ok, let rpm else { return completion(ok) }
+            SMCHelper.shared.setFanSpeed(id, speed: rpm, completion: completion)
+        }
+    }
+    
+    private func manualControl() {
+        NotificationCenter.default.post(name: .fanManualControl, object: nil)
+    }
+    
     private func setSpeed(value: Int, then: @escaping () -> Void = {}) {
         self.sliderValueField?.stringValue = "\(value) RPM"
         self.sliderValueField?.textColor = .secondaryLabelColor
@@ -789,6 +922,7 @@ internal class FanView: NSStackView {
         
         self.minBtn?.state = .off
         self.maxBtn?.state = .off
+        self.manualControl()
         
         self.setSpeed(value: Int(value), then: {
             DispatchQueue.main.async {
@@ -811,6 +945,7 @@ internal class FanView: NSStackView {
         self.slider?.doubleValue = self.fan.minSpeed
         self.maxBtn?.state = .off
         self.setSpeed(value: Int(self.fan.minSpeed))
+        self.manualControl()
         NotificationCenter.default.post(name: .syncFansControl, object: nil, userInfo: ["speed": Int(self.fan.minSpeed)])
     }
     
@@ -818,6 +953,7 @@ internal class FanView: NSStackView {
         self.slider?.doubleValue = self.fan.maxSpeed
         self.minBtn?.state = .off
         self.setSpeed(value: Int(self.fan.maxSpeed))
+        self.manualControl()
         NotificationCenter.default.post(name: .syncFansControl, object: nil, userInfo: ["speed": Int(self.fan.maxSpeed)])
     }
     
@@ -1184,6 +1320,13 @@ private class ModeButtons: NSStackView {
             btn.tag = 4
             self.turboMode(btn)
         }
+    }
+    
+    // Updates the buttons only; the caller already talked to the helper.
+    public func show(_ mode: FanMode) {
+        self.modes.change(auto: mode.isAutomatic, manual: !mode.isAutomatic)
+        self.offBtn.state = .off
+        self.turboBtn.state = .off
     }
     
     public func setMode(_ mode: FanMode) {

@@ -49,12 +49,12 @@ Comandos: build = xcodebuild -scheme Stats -destination 'platform=macOS' -config
 ## Task 4: Elegir preset desde el popup
 **Description:** Fila de presets en el popup de Sensores. Elegir uno manual pone cada ventilador en forzado y le envia su RPM; Automatico llama resetFanControl. Si el helper falla, se muestra el error y no se marca activo. Mover un slider a mano deja "Personalizado". Aplicar un preset NO publica syncFansControl (si no, "Synchronize fan's control" pisa los porcentajes por ventilador). Guardar y leer presets en Store.shared (clave fan_presets) desde main.swift.
 **Acceptance criteria:**
-- [ ] Elegir Medio deja cada ventilador en min+0.5*(max-min) (+-1 paso) y Medio marcado
-- [ ] Con sync activo, un preset 30/70 deja cada ventilador en su porcentaje
-- [ ] Con el helper no instalado, el preset no queda activo y se ve el error
+- [x] Elegir Medio deja cada ventilador en min+0.5*(max-min) (+-1 paso) y Medio marcado
+- [x] Con sync activo, un preset 30/70 deja cada ventilador en su porcentaje
+- [x] Con el helper no instalado, el preset no queda activo y se ve el error
 **Verification:**
-- [ ] Build succeeds; swiftlint sin errores nuevos
-- [ ] Manual check: Medio, Maximo, Automatico en el M4 Pro
+- [x] Build succeeds; swiftlint sin errores nuevos (CI)
+- [x] Manual check: Medio 5071, Maximo 7826, Automatico auto3 en el M4 Pro (2026-11-15, leido con smc fans)
 **Dependencies:** T3
 **Files likely touched:** Modules/Sensors/popup.swift, Modules/Sensors/presets.swift, Modules/Sensors/main.swift
 **Estimated scope:** M

@@ -81,11 +81,11 @@ Comandos: build = xcodebuild -scheme Stats -destination 'platform=macOS' -config
 ## Task 6: Salvaguarda termica
 **Description:** Funcion pura: con cualquier control manual activo (preset o slider "Personalizado"), si el sensor mas caliente de CPU/GPU >= limite -> maximo; si no hay lectura -> Automatico. Limite leido de Store (fan_guard_limit, por defecto 90), sin interfaz. Engancharla al ciclo de lectura de Sensores y notificar. Se queda en maximo hasta que Sam elija otro preset. No se puede apagar.
 **Acceptance criteria:**
-- [ ] Prueba: 89 C -> nada; 90 C -> maximo; sin lectura -> Automatico; en Automatico no hace nada
-- [ ] En el Mac, con `defaults write` del limite a 40, tanto un preset como el slider manual suben al maximo en menos de 5 s y llega la notificacion
+- [x] Prueba: 89 C -> nada; 90 C -> maximo; sin lectura -> Automatico; en Automatico no hace nada
+- [x] En el Mac, con `defaults write` del limite a 40, tanto un preset como el slider manual suben al maximo en menos de 5 s y llega la notificacion
 **Verification:**
-- [ ] Tests pass: make test-smc
-- [ ] Manual check con `defaults write <bundle id> fan_guard_limit 40`; al terminar `defaults delete` (sin cambios de codigo)
+- [x] Tests pass: make test-smc (16 presets)
+- [x] Manual check con `defaults write <bundle id> fan_guard_limit 40`; al terminar `defaults delete` (sin cambios de codigo)
 **Dependencies:** T4
 **Files likely touched:** Modules/Sensors/presets.swift, Tests/Presets.swift, Modules/Sensors/main.swift, Modules/Sensors/notifications.swift
 **Estimated scope:** M

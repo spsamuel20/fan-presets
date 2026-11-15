@@ -21,6 +21,7 @@ elegibles desde el popup de la barra de menu, con salvaguarda termica (sube al m
 - H6 (T1): la app y el helper fijaban el equipo de firma de upstream (RP2S87B72W) y certificados Developer ID. Se cambio al equipo de Sam (T2UYT4U698) con requisito `anchor apple generic and identifier ... and certificate leaf[subject.OU] = T2UYT4U698`. La condicion original (`A or B and ...`) aceptaba cualquier certificado de Mac App Store sin mirar el equipo. Bundle ids sin cambio: no hacen falta perfiles.
 - H7 (T1): el actualizador de Stats ("Silent" por defecto) instalaria la version oficial encima del fork. En el Mac de Sam se dejo `update-interval = Never`.
 - H8 (T4): SMCHelper.setFanMode/setFanSpeed no confirmaban nada; se les agrego completion opcional (true solo si el helper responde). Los llamadores viejos no cambian. Presets se leen en popup.swift (no main.swift): ahi vive la fila y se relee en cada setup.
+- H9 (T6): willTerminate devuelve el hardware a automatico pero deja fan_N_mode = 1 (forzado) en Store; al reabrir, la salvaguarda y el popup creen que hay control manual. T7 debe borrar ese estado al salir y al dormir.
 - H3: Stats ya maneja willTerminate en Modules/Sensors/main.swift: punto de enganche para el fail-safe de salida.
 
 ## Task List (detalle en tasks/todo.md)
@@ -37,7 +38,7 @@ elegibles desde el popup de la barra de menu, con salvaguarda termica (sube al m
 ### Checkpoint 2: Sam elige Medio desde la barra y los RPM coinciden
 
 ### Fase 3: Seguridad
-- [ ] T6: Salvaguarda termica (sube al maximo y avisa)
+- [x] T6: Salvaguarda termica (sube al maximo y avisa). Probada 2026-11-15 con limite 40: Medio y slider manual subieron a 7826 RPM con notificacion; limite borrado. El limite se lee de Store al abrir la app (cachea): cambiarlo con la app cerrada
 - [ ] T7: Fail-safe al salir, dormir y perder lectura
 ### Checkpoint 3: todos los Success Criteria de seguridad del spec probados a mano
 

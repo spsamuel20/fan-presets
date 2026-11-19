@@ -70,6 +70,44 @@ public enum FanPresets {
         return [automatic] + presets.filter { !$0.isAutomatic }
     }
 
+    // Editor operations: each returns the new list, or the same list when the edit is refused.
+    public static func add(_ name: String, to presets: [FanPreset]) -> [FanPreset] {
+        let base = name.trimmingCharacters(in: .whitespaces).isEmpty ? "Nuevo preset" : name.trimmingCharacters(in: .whitespaces)
+        var unique = base
+        var index = 2
+        while presets.contains(where: { $0.name == unique }) {
+            unique = "\(base) \(index)"
+            index += 1
+        }
+        return presets + [FanPreset(name: unique, percent: 50, overrides: [:])]
+    }
+    
+    public static func rename(_ name: String, to newName: String, in presets: [FanPreset]) -> [FanPreset] {
+        let newName = newName.trimmingCharacters(in: .whitespaces)
+        guard name != automaticName, !newName.isEmpty, newName != automaticName,
+              !presets.contains(where: { $0.name == newName }),
+              let index = presets.firstIndex(where: { $0.name == name }) else { return presets }
+        var result = presets
+        result[index] = FanPreset(name: newName, percent: presets[index].percent, overrides: presets[index].overrides)
+        return result
+    }
+    
+    // Base percent for every fan; per-fan adjustments are dropped so all fans follow it.
+    public static func setPercent(_ percent: Int, of name: String, in presets: [FanPreset]) -> [FanPreset] {
+        guard name != automaticName, let index = presets.firstIndex(where: { $0.name == name }) else { return presets }
+        var result = presets
+        result[index].percent = clamp(percent)
+        result[index].overrides = [:]
+        return result
+    }
+    
+    public static func setPercent(_ percent: Int, fanId: Int, of name: String, in presets: [FanPreset]) -> [FanPreset] {
+        guard name != automaticName, let index = presets.firstIndex(where: { $0.name == name }) else { return presets }
+        var result = presets
+        result[index].overrides[fanId] = clamp(percent)
+        return result
+    }
+    
     public static func remove(_ name: String, from presets: [FanPreset]) -> [FanPreset] {
         guard name != automaticName else { return presets }
         return presets.filter { $0.name != name }

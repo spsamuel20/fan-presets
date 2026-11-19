@@ -32,6 +32,10 @@ internal class Settings: NSStackView, Settings_v {
     private var sensorsPrefs: PreferencesSection?
     private var selectedSensor: String = "Average System Total"
     
+    private var presets: [FanPreset] = FanPresets.decode(Store.shared.data(key: "fan_presets"))
+    private var editingPreset: String = ""
+    private var presetsSection: PreferencesSection? = nil
+    
     public init(_ module: ModuleType) {
         self.title = module.stringValue
         self.hidState = SystemKit.shared.device.platform == .m1 ? true : false
@@ -160,6 +164,126 @@ internal class Settings: NSStackView, Settings_v {
         guard let list else { return }
         self.list = self.unknownSensorsState ? list : list.filter({ $0.group != .unknown })
         self.load(widgets: self.widgets)
+        self.presetsEditor()
+    }
+    
+    // MARK: - Presets editor
+    
+    private var editableFans: [Fan] {
+        self.list.compactMap({ $0 as? Fan }).filter({ !$0.isComputed && $0.maxSpeed != $0.minSpeed })
+    }
+    
+    // Rebuilt after every edit; "Automático" is never listed, so it cannot be renamed or deleted.
+    private func presetsEditor() {
+        let previous = self.presetsSection
+        let fans = self.editableFans
+        guard !fans.isEmpty else {
+            previous?.removeFromSuperview()
+            return
+        }
+        let manual = self.presets.filter({ !$0.isAutomatic })
+        if !manual.contains(where: { $0.name == self.editingPreset }) {
+            self.editingPreset = manual.first?.name ?? ""
+        }
+        
+        let picker = NSPopUpButton(frame: .zero, pullsDown: false)
+        manual.forEach { picker.addItem(withTitle: $0.name) }
+        picker.selectItem(withTitle: self.editingPreset)
+        picker.target = self
+        picker.action = #selector(self.selectEditingPreset)
+        let controls = NSStackView(views: [
+            picker,
+            NSButton(title: "Nuevo", target: self, action: #selector(self.newPreset)),
+            NSButton(title: "Borrar", target: self, action: #selector(self.deletePreset))
+        ])
+        controls.spacing = 4
+        
+        var rows: [NSView] = [PreferencesRow("Editar", component: controls)]
+        if let preset = manual.first(where: { $0.name == self.editingPreset }) {
+            let nameField = NSTextField(string: preset.name)
+            nameField.widthAnchor.constraint(equalToConstant: 160).isActive = true
+            nameField.cell?.sendsActionOnEndEditing = true
+            nameField.target = self
+            nameField.action = #selector(self.renamePreset)
+            rows.append(PreferencesRow("Nombre", component: nameField))
+            rows.append(PreferencesRow("Todos los ventiladores", component: self.percentSlider(preset.percent, fanId: -1)))
+            fans.forEach { fan in
+                rows.append(PreferencesRow(fan.name, component: self.percentSlider(preset.percent(for: fan.id), fanId: fan.id)))
+            }
+        }
+        
+        let section = PreferencesSection(title: "Presets", rows)
+        if let previous, let index = self.arrangedSubviews.firstIndex(of: previous) {
+            previous.removeFromSuperview()
+            self.insertArrangedSubview(section, at: index)
+        } else {
+            self.insertArrangedSubview(section, at: Swift.min(2, self.arrangedSubviews.count))
+        }
+        self.presetsSection = section
+    }
+    
+    private func percentSlider(_ value: Int, fanId: Int) -> NSView {
+        let slider = NSSlider(value: Double(value), minValue: 0, maxValue: 100, target: self, action: #selector(self.changePercent))
+        slider.tag = fanId
+        slider.isContinuous = false
+        slider.widthAnchor.constraint(equalToConstant: 130).isActive = true
+        let label = NSTextField(labelWithString: "\(value)%")
+        label.widthAnchor.constraint(equalToConstant: 40).isActive = true
+        let view = NSStackView(views: [slider, label])
+        view.spacing = 4
+        return view
+    }
+    
+    private func savePresets(_ presets: [FanPreset]) {
+        self.presets = presets
+        if let data = FanPresets.encode(presets) {
+            Store.shared.set(key: "fan_presets", value: data)
+        }
+        NotificationCenter.default.post(name: .fanPresetsChanged, object: nil)
+        self.presetsEditor()
+    }
+    
+    @objc private func selectEditingPreset(_ sender: NSPopUpButton) {
+        guard let name = sender.titleOfSelectedItem else { return }
+        self.editingPreset = name
+        self.presetsEditor()
+    }
+    
+    @objc private func newPreset() {
+        let presets = FanPresets.add("Nuevo preset", to: self.presets)
+        self.editingPreset = presets.last?.name ?? ""
+        self.savePresets(presets)
+    }
+    
+    @objc private func deletePreset() {
+        guard !self.editingPreset.isEmpty, self.editingPreset != FanPresets.automaticName else { return }
+        let alert = NSAlert()
+        alert.messageText = "¿Borrar el preset \(self.editingPreset)?"
+        alert.addButton(withTitle: "Borrar")
+        alert.addButton(withTitle: localizedString("Cancel"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        self.savePresets(FanPresets.remove(self.editingPreset, from: self.presets))
+    }
+    
+    @objc private func renamePreset(_ sender: NSTextField) {
+        let presets = FanPresets.rename(self.editingPreset, to: sender.stringValue, in: self.presets)
+        guard presets != self.presets else {
+            if sender.stringValue != self.editingPreset {
+                NSSound.beep()
+                sender.stringValue = self.editingPreset
+            }
+            return
+        }
+        self.editingPreset = sender.stringValue.trimmingCharacters(in: .whitespaces)
+        self.savePresets(presets)
+    }
+    
+    @objc private func changePercent(_ sender: NSSlider) {
+        let value = Int(sender.doubleValue.rounded())
+        let presets = sender.tag < 0
+            ? FanPresets.setPercent(value, of: self.editingPreset, in: self.presets)
+            : FanPresets.setPercent(value, fanId: sender.tag, of: self.editingPreset, in: self.presets)
+        self.savePresets(presets)
     }
     
     @objc private func toggleSensor(_ sender: NSControl) {

@@ -107,4 +107,32 @@ final class PresetsTests: XCTestCase {
         XCTAssertEqual(FanPresets.guardAction(manual: true, tripped: true, temperatures: [50], limit: 90), .none)
         XCTAssertEqual(FanPresets.guardAction(manual: true, tripped: true, temperatures: [], limit: 90), .automatic)
     }
+    
+    func testAddGivesUniqueNames() {
+        var presets = FanPresets.add("Render", to: FanPresets.defaults)
+        presets = FanPresets.add("Render", to: presets)
+        presets = FanPresets.add("  ", to: presets)
+        XCTAssertEqual(presets.suffix(3).map { $0.name }, ["Render", "Render 2", "Nuevo preset"])
+        XCTAssertEqual(presets.last?.percent, 50)
+        XCTAssertEqual(FanPresets.add(FanPresets.automaticName, to: FanPresets.defaults).last?.name, "\(FanPresets.automaticName) 2")
+    }
+    
+    func testRenameProtectsAutomaticAndDuplicates() {
+        let presets = FanPresets.defaults
+        XCTAssertEqual(FanPresets.rename("Medio", to: " Render ", in: presets)[2].name, "Render")
+        XCTAssertEqual(FanPresets.rename("Medio", to: "Render", in: presets)[2].percent, 50)
+        XCTAssertEqual(FanPresets.rename(FanPresets.automaticName, to: "X", in: presets), presets)
+        XCTAssertEqual(FanPresets.rename("Medio", to: FanPresets.automaticName, in: presets), presets)
+        XCTAssertEqual(FanPresets.rename("Medio", to: "Alto", in: presets), presets)
+        XCTAssertEqual(FanPresets.rename("Medio", to: "", in: presets), presets)
+    }
+    
+    func testEditedPercentsAreClamped() {
+        var presets = [FanPresets.automatic, FanPreset(name: "R", percent: 40, overrides: [0: 30])]
+        presets = FanPresets.setPercent(150, of: "R", in: presets)
+        XCTAssertEqual(presets[1], FanPreset(name: "R", percent: 100, overrides: [:]))
+        presets = FanPresets.setPercent(-5, fanId: 1, of: "R", in: presets)
+        XCTAssertEqual(presets[1].overrides, [1: 0])
+        XCTAssertEqual(FanPresets.setPercent(70, of: FanPresets.automaticName, in: presets), presets)
+    }
 }

@@ -135,15 +135,23 @@ public class Sensors: Module {
         }
     }
     
+    // Fail-safe: quitting always hands the fans back to macOS and forgets the manual mode,
+    // so the next launch does not believe a preset is still active (H9).
     public override func willTerminate() {
-        guard SMCHelper.shared.isActive(), let reader = self.sensorsReader else { return }
+        guard let reader = self.sensorsReader else { return }
         
+        var manual = false
         reader.list.sensors.filter({ $0 is Fan }).forEach { (s: Sensor_p) in
-            if let f = s as? Fan, let mode = f.customMode {
-                if !mode.isAutomatic {
+            if var f = s as? Fan, let mode = f.customMode, !mode.isAutomatic {
+                manual = true
+                f.customMode = .automatic
+                if SMCHelper.shared.isActive() {
                     SMCHelper.shared.setFanMode(f.id, mode: FanMode.automatic.rawValue)
                 }
             }
+        }
+        if manual && SMCHelper.shared.isActive() {
+            SMCHelper.shared.resetFanControl()
         }
     }
     

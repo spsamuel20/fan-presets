@@ -206,9 +206,14 @@ internal class Settings: NSStackView, Settings_v {
             nameField.target = self
             nameField.action = #selector(self.renamePreset)
             rows.append(PreferencesRow("Nombre", component: nameField))
-            rows.append(PreferencesRow("Todos los ventiladores", component: self.percentSlider(preset.percent, fanId: -1)))
-            fans.forEach { fan in
-                rows.append(PreferencesRow(fan.name, component: self.percentSlider(preset.percent(for: fan.id), fanId: fan.id)))
+            if let curve = preset.curve {
+                rows.append(PreferencesRow("Mínimo hasta (°C)", component: self.curveSlider(curve.start, tag: 0)))
+                rows.append(PreferencesRow("Máximo desde (°C)", component: self.curveSlider(curve.max, tag: 1)))
+            } else {
+                rows.append(PreferencesRow("Todos los ventiladores", component: self.percentSlider(preset.percent, fanId: -1)))
+                fans.forEach { fan in
+                    rows.append(PreferencesRow(fan.name, component: self.percentSlider(preset.percent(for: fan.id), fanId: fan.id)))
+                }
             }
         }
         
@@ -232,6 +237,29 @@ internal class Settings: NSStackView, Settings_v {
         let view = NSStackView(views: [slider, label])
         view.spacing = 4
         return view
+    }
+    
+    private func curveSlider(_ value: Double, tag: Int) -> NSView {
+        let slider = NSSlider(value: value, minValue: 30, maxValue: 95, target: self, action: #selector(self.changeCurve))
+        slider.tag = tag
+        slider.isContinuous = false
+        slider.widthAnchor.constraint(equalToConstant: 130).isActive = true
+        let label = NSTextField(labelWithString: "\(Int(value)) °C")
+        label.widthAnchor.constraint(equalToConstant: 40).isActive = true
+        let view = NSStackView(views: [slider, label])
+        view.spacing = 4
+        return view
+    }
+    
+    @objc private func changeCurve(_ sender: NSSlider) {
+        guard var curve = self.presets.first(where: { $0.name == self.editingPreset })?.curve else { return }
+        let value = sender.doubleValue.rounded()
+        if sender.tag == 0 {
+            curve.start = value
+        } else {
+            curve.max = value
+        }
+        self.savePresets(FanPresets.setCurve(curve, of: self.editingPreset, in: self.presets))
     }
     
     private func savePresets(_ presets: [FanPreset]) {

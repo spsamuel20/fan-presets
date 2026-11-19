@@ -37,6 +37,8 @@ internal class Popup: PopupWrapper {
     private var presets: [FanPreset] = FanPresets.defaults
     private var activePreset: String? = nil // nil = "Personalizado"
     private var presetButton: NSPopUpButton? = nil
+    private var lastHottest: Double? = nil
+    private var curvePercent: Int? = nil // last percent sent by a curve preset
     private var fanViews: [FanView] { self.list.values.compactMap { $0 as? FanView } }
     
     public init() {
@@ -206,6 +208,7 @@ internal class Popup: PopupWrapper {
     
     internal func usageCallback(_ values: [Sensor_p]) {
         DispatchQueue.main.async(execute: {
+            self.followCurve(values)
             values.filter({ $0 is Sensor }).forEach { (s: Sensor_p) in
                 if let sensor = self.list[s.key] as? SensorView {
                     sensor.addHistoryPoint(s)
@@ -292,8 +295,29 @@ internal class Popup: PopupWrapper {
         }
     }
     
+    // Curve presets: re-target the fans on every reading, with hysteresis.
+    private func followCurve(_ values: [Sensor_p]) {
+        self.lastHottest = FanPresets.hottest(values.filter({ $0.type == .temperature && ($0.group == .CPU || $0.group == .GPU) }).map({ $0.value }))
+        guard let name = self.activePreset, let curve = self.presets.first(where: { $0.name == name })?.curve,
+              let hottest = self.lastHottest else { return }
+        let percent = FanPresets.curvePercent(curve, temperature: hottest)
+        guard FanPresets.curveStep(last: self.curvePercent, new: percent) else { return }
+        self.curvePercent = percent
+        self.fanViews.filter({ $0.fan.maxSpeed != $0.fan.minSpeed }).forEach { view in
+            let rpm = FanPresets.rpm(percent: percent, min: view.fan.minSpeed, max: view.fan.maxSpeed)
+            view.applyPreset(rpm: rpm) { [weak self] ok in
+                guard !ok else { return }
+                DispatchQueue.main.async {
+                    self?.activePreset = nil
+                    self?.showActivePreset()
+                }
+            }
+        }
+    }
+    
     // Hand changes leave no preset active, except when every fan is back to automatic.
     @objc private func manualFanControl() {
+        self.curvePercent = nil
         let views = self.fanViews
         self.activePreset = !views.isEmpty && views.allSatisfy({ $0.fan.mode.isAutomatic }) ? FanPresets.automaticName : nil
         self.showActivePreset()
@@ -315,7 +339,10 @@ internal class Popup: PopupWrapper {
         var success = true
         self.fanViews.filter({ $0.fan.maxSpeed != $0.fan.minSpeed }).forEach { view in
             let fan = view.fan
-            let rpm = preset.isAutomatic ? nil : FanPresets.target(preset, fanId: fan.id, min: fan.minSpeed, max: fan.maxSpeed)
+            var rpm = preset.isAutomatic ? nil : FanPresets.target(preset, fanId: fan.id, min: fan.minSpeed, max: fan.maxSpeed)
+            if let curve = preset.curve {
+                rpm = FanPresets.rpm(percent: FanPresets.curvePercent(curve, temperature: self.lastHottest ?? 0), min: fan.minSpeed, max: fan.maxSpeed)
+            }
             group.enter()
             view.applyPreset(rpm: rpm) { ok in
                 DispatchQueue.main.async {
@@ -329,6 +356,7 @@ internal class Popup: PopupWrapper {
             guard let self else { return }
             if success {
                 self.activePreset = preset.name
+                self.curvePercent = preset.curve.map { FanPresets.curvePercent($0, temperature: self.lastHottest ?? 0) }
                 if preset.isAutomatic {
                     NotificationCenter.default.post(name: .checkFanModes, object: nil)
                 }

@@ -49,8 +49,9 @@ final class PresetsTests: XCTestCase {
 
     func testDefaults() {
         XCTAssertEqual(FanPresets.defaults.map { $0.name },
-                       [FanPresets.automaticName, "Silencioso", "Medio", "Alto", "Máximo"])
-        XCTAssertEqual(FanPresets.defaults.dropFirst().map { $0.percent }, [25, 50, 75, 100])
+                       [FanPresets.automaticName, "Silencioso", "Medio", "Alto", "Máximo", "Curva"])
+        XCTAssertEqual(FanPresets.defaults.dropFirst().dropLast().map { $0.percent }, [25, 50, 75, 100])
+        XCTAssertEqual(FanPresets.defaults.last?.curve, FanCurve(start: 55, max: 85))
         XCTAssertTrue(FanPresets.defaults[0].isAutomatic)
     }
 
@@ -80,7 +81,7 @@ final class PresetsTests: XCTestCase {
         let presets = FanPresets.defaults
         XCTAssertEqual(FanPresets.remove(FanPresets.automaticName, from: presets), presets)
         XCTAssertEqual(FanPresets.remove("Medio", from: presets).map { $0.name },
-                       [FanPresets.automaticName, "Silencioso", "Alto", "Máximo"])
+                       [FanPresets.automaticName, "Silencioso", "Alto", "Máximo", "Curva"])
     }
     
     func testGuardBelowLimitDoesNothing() {
@@ -134,5 +135,49 @@ final class PresetsTests: XCTestCase {
         presets = FanPresets.setPercent(-5, fanId: 1, of: "R", in: presets)
         XCTAssertEqual(presets[1].overrides, [1: 0])
         XCTAssertEqual(FanPresets.setPercent(70, of: FanPresets.automaticName, in: presets), presets)
+    }
+    
+    func testCurveIsLinearBetweenStartAndMax() {
+        let curve = FanCurve(start: 55, max: 85)
+        XCTAssertEqual(FanPresets.curvePercent(curve, temperature: 40), 0)
+        XCTAssertEqual(FanPresets.curvePercent(curve, temperature: 55), 0)
+        XCTAssertEqual(FanPresets.curvePercent(curve, temperature: 70), 50)
+        XCTAssertEqual(FanPresets.curvePercent(curve, temperature: 79), 80)
+        XCTAssertEqual(FanPresets.curvePercent(curve, temperature: 85), 100)
+        XCTAssertEqual(FanPresets.curvePercent(curve, temperature: 99), 100)
+    }
+    
+    func testCurveWithStartAboveMaxIsAStep() {
+        let curve = FanCurve(start: 80, max: 60)
+        XCTAssertEqual(FanPresets.curvePercent(curve, temperature: 59), 0)
+        XCTAssertEqual(FanPresets.curvePercent(curve, temperature: 60), 100)
+    }
+    
+    func testCurveHysteresis() {
+        XCTAssertTrue(FanPresets.curveStep(last: nil, new: 30))
+        XCTAssertFalse(FanPresets.curveStep(last: 30, new: 33))
+        XCTAssertTrue(FanPresets.curveStep(last: 30, new: 35))
+        XCTAssertTrue(FanPresets.curveStep(last: 30, new: 25))
+        XCTAssertTrue(FanPresets.curveStep(last: 3, new: 0))
+        XCTAssertTrue(FanPresets.curveStep(last: 98, new: 100))
+        XCTAssertFalse(FanPresets.curveStep(last: 100, new: 100))
+    }
+    
+    func testOldPresetJSONWithoutCurveStillDecodes() {
+        let json = Data(#"[{"name":"Render","percent":70,"overrides":{}}]"#.utf8)
+        XCTAssertEqual(FanPresets.decode(json), [FanPresets.automatic, FanPreset(name: "Render", percent: 70, overrides: [:])])
+    }
+    
+    func testRenameAndEditKeepTheCurve() {
+        let renamed = FanPresets.rename("Curva", to: "Juegos", in: FanPresets.defaults)
+        XCTAssertEqual(renamed.last?.curve, FanCurve(start: 55, max: 85))
+        let edited = FanPresets.setCurve(FanCurve(start: 50, max: 80), of: "Juegos", in: renamed)
+        XCTAssertEqual(edited.last?.curve, FanCurve(start: 50, max: 80))
+        XCTAssertEqual(FanPresets.setCurve(FanCurve(start: 1, max: 2), of: FanPresets.automaticName, in: edited), edited)
+    }
+    
+    func testHottestIgnoresFailedReads() {
+        XCTAssertEqual(FanPresets.hottest([0, 61, -1, 58]), 61)
+        XCTAssertNil(FanPresets.hottest([0, -3]))
     }
 }

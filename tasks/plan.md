@@ -39,12 +39,13 @@ elegibles desde el popup de la barra de menu, con salvaguarda termica (sube al m
 
 ### Fase 3: Seguridad
 - [x] T6: Salvaguarda termica (sube al maximo y avisa). Probada 2026-11-15 con limite 40: Medio y slider manual subieron a 7826 RPM con notificacion; limite borrado. El limite se lee de Store al abrir la app (cachea): cambiarlo con la app cerrada
-- [ ] T7: Fail-safe al salir, dormir y perder lectura
+- [x] T7: Fail-safe al salir, dormir y perder lectura. Salir probado (auto3, fan_N_mode=0); dormir pendiente de Sam (no se puede despertar el Mac sin sudo)
 ### Checkpoint 3: todos los Success Criteria de seguridad del spec probados a mano
 
 ### Fase 4: Edicion y extras
-- [ ] T8: Editor de presets en ajustes
+- [x] T8: Editor de presets en ajustes. Logica con 19 pruebas; la interfaz la revisa Sam (Stats no es alcanzable por control de pantalla)
 - [ ] T9: (cuttable, Ask first) Helper vuelve a Automatico si la app se cae
+- [x] T11: Preset Curva (temperatura -> porcentaje), aprobado por Sam 2026-11-18. Probado en el M4 Pro con carga de CPU 40 s: objetivo 2482 -> 5622 RPM y vuelve a 3198 al parar. Sigue a Hot CPU/GPU de Stats (HID), que marca menos que las claves Tp/Te del SMC
 ### Checkpoint 4: Success Criteria completos; revision con Sam
 
 ### Fase 5: Poda

@@ -23,10 +23,11 @@ Usuario: Sam. Distribucion: ver Open Questions (hay una contradiccion).
 - P1: Presets por defecto: Silencioso 25, Medio 50, Alto 75, Maximo 100.
 - P1: Elegir que sensor se muestra en la barra (Stats ya lo permite; solo exponer su nombre).
 - P2: Atajo de teclado por preset.
-- P2: Curva temperatura -> RPM (version 2).
+- P1 (aprobado por Sam 2026-11-18, T11): preset "Curva": bajo la temperatura de inicio los ventiladores van al minimo; entre inicio y maximo suben en linea recta; desde la temperatura maxima van al 100 %. Usa el sensor mas caliente de CPU/GPU, con histeresis de 5 puntos para no oscilar. La salvaguarda y el fail-safe siguen mandando.
 
 ## Non-Goals
-- Curvas temperatura->RPM en v1 - riesgo termico y el doble de alcance.
+- Modificar la curva automatica de Apple - vive en el firmware del SMC y no es escribible; la curva propia la reemplaza mientras el preset esta activo.
+- Editor grafico de curvas con varios puntos - una curva lineal de dos puntos basta.
 - Quitar modulos de Stats - encarece cada merge con upstream; se decide despues.
 - Mac App Store - los helpers con privilegios no pasan la revision.
 - Notarizacion y licencias de pago - dependen de la decision de distribucion.
@@ -94,6 +95,8 @@ Commits pequenos, mensajes en espanol ASCII. Cambios quirurgicos: solo lo que pi
 - Negative: given un porcentaje de 120 o -5, when se guarda, then se recorta a 100 o 0 y nunca se envia fuera de [min,max].
 - Negative: given el helper no instalado o rechazado, when Sam elige un preset, then se muestra el error y el preset NO aparece como activo.
 - Negative: given el preset "Automatico", when Sam intenta borrarlo, then no se puede.
+- Given el preset Curva (inicio I, maximo M) activo, when el sensor mas caliente esta bajo I, then los ventiladores van al minimo; en (I+M)/2 van al 50 % (+-5); desde M van al 100 %.
+- Given el preset Curva activo, when la temperatura cambia menos de lo que mueve 5 puntos de porcentaje, then no se envia una velocidad nueva.
 
 ## Open Questions
 - CONTRADICCION de distribucion: Sam dijo "No es solo para mi" y despues eligio "Es solo para mi". La v1 se construye local y sirve en ambos casos. Responde: Sam. Bloquea: no (bloquea notarizar/publicar).

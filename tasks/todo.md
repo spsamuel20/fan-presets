@@ -132,6 +132,19 @@ Comandos: build = xcodebuild -scheme Stats -destination 'platform=macOS' -config
 **Files likely touched:** SMC/Helper/main.swift, Tests/SMC.swift
 **Estimated scope:** S
 
+## Task 11: Preset Curva (temperatura -> porcentaje)
+**Description:** Preset con curva lineal de dos puntos (inicio y maximo en C) sobre el sensor mas caliente de CPU/GPU, aplicada en cada lectura con histeresis de 5 puntos. Por defecto Curva 55 -> 85 C. Editor: dos sliders de temperatura para un preset con curva. La salvaguarda (90 C) y el fail-safe no cambian.
+**Acceptance criteria:**
+- [ ] Prueba: bajo inicio -> 0 %, en el medio -> 50 %, desde maximo -> 100 %; inicio >= maximo no rompe
+- [ ] Prueba: cambios menores a 5 puntos no se aplican; 0 y 100 siempre se aplican
+- [ ] En el M4 Pro con Curva activa, el objetivo de RPM sigue a la temperatura (leido con smc)
+**Verification:**
+- [ ] Tests pass: make test-smc
+- [ ] Manual check: Curva activa, leer temperatura y RPM con smc
+**Dependencies:** T6, T7, T8; aprobado por Sam 2026-11-18
+**Files likely touched:** Modules/Sensors/presets.swift, Tests/Presets.swift, Modules/Sensors/popup.swift, Modules/Sensors/settings.swift
+**Estimated scope:** M
+
 ## Checkpoint 4
 - [ ] Todos los Success Criteria del spec cumplidos
 - [ ] CI verde (build, SwiftLint, SMC tests)

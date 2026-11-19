@@ -12,12 +12,19 @@ public struct FanPreset: Codable, Equatable {
     public let name: String
     public var percent: Int              // base 0...100 for every fan
     public var overrides: [Int: Int]     // fan id -> 0...100 (optional)
+    public var curve: FanCurve? = nil    // when set, the percent follows the temperature
 
     public var isAutomatic: Bool { self.name == FanPresets.automaticName }
 
     public func percent(for fanId: Int) -> Int {
         FanPresets.clamp(self.overrides[fanId] ?? self.percent)
     }
+}
+
+// Two-point line on the hottest CPU/GPU sensor: minimum up to start, 100 % from max.
+public struct FanCurve: Codable, Equatable {
+    public var start: Double
+    public var max: Double
 }
 
 public enum FanGuardAction: Equatable {
@@ -33,7 +40,8 @@ public enum FanPresets {
         FanPreset(name: "Silencioso", percent: 25, overrides: [:]),
         FanPreset(name: "Medio", percent: 50, overrides: [:]),
         FanPreset(name: "Alto", percent: 75, overrides: [:]),
-        FanPreset(name: "Máximo", percent: 100, overrides: [:])
+        FanPreset(name: "Máximo", percent: 100, overrides: [:]),
+        FanPreset(name: "Curva", percent: 0, overrides: [:], curve: FanCurve(start: 55, max: 85))
     ]
 
     public static func clamp(_ percent: Int) -> Int {
@@ -54,8 +62,26 @@ public enum FanPresets {
     // chooses again (tripped). It cannot be turned off.
     public static func guardAction(manual: Bool, tripped: Bool, temperatures: [Double], limit: Double) -> FanGuardAction {
         guard manual else { return .none }
-        guard let hottest = temperatures.filter({ $0 > 0 }).max() else { return .automatic }
+        guard let hottest = hottest(temperatures) else { return .automatic }
         return hottest >= limit && !tripped ? .maximum : .none
+    }
+    
+    // Zero or negative values are failed reads, not temperatures.
+    public static func hottest(_ temperatures: [Double]) -> Double? {
+        temperatures.filter({ $0 > 0 }).max()
+    }
+    
+    public static func curvePercent(_ curve: FanCurve, temperature: Double) -> Int {
+        if temperature >= curve.max { return 100 }
+        if temperature <= curve.start || curve.max <= curve.start { return 0 }
+        return clamp(Int(((temperature - curve.start) / (curve.max - curve.start) * 100).rounded()))
+    }
+    
+    // Hysteresis: ignore moves under 5 points so the fans do not hunt, but always reach 0 and 100.
+    public static func curveStep(last: Int?, new: Int) -> Bool {
+        guard let last else { return true }
+        guard new != last else { return false }
+        return new == 0 || new == 100 || abs(new - last) >= 5
     }
     
     public static func encode(_ presets: [FanPreset]) -> Data? {
@@ -88,7 +114,7 @@ public enum FanPresets {
               !presets.contains(where: { $0.name == newName }),
               let index = presets.firstIndex(where: { $0.name == name }) else { return presets }
         var result = presets
-        result[index] = FanPreset(name: newName, percent: presets[index].percent, overrides: presets[index].overrides)
+        result[index] = FanPreset(name: newName, percent: presets[index].percent, overrides: presets[index].overrides, curve: presets[index].curve)
         return result
     }
     
@@ -105,6 +131,13 @@ public enum FanPresets {
         guard name != automaticName, let index = presets.firstIndex(where: { $0.name == name }) else { return presets }
         var result = presets
         result[index].overrides[fanId] = clamp(percent)
+        return result
+    }
+    
+    public static func setCurve(_ curve: FanCurve, of name: String, in presets: [FanPreset]) -> [FanPreset] {
+        guard name != automaticName, let index = presets.firstIndex(where: { $0.name == name }) else { return presets }
+        var result = presets
+        result[index].curve = curve
         return result
     }
     

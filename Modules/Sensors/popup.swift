@@ -587,7 +587,6 @@ internal class FanView: NSStackView {
             return self.fan.value
         }
     }
-    private var resetModeAfterSleep: Bool = false
     private var controlState: Bool
     private var helperInstalled: Bool = false
     private var helperButton: NSButton? = nil
@@ -599,9 +598,6 @@ internal class FanView: NSStackView {
     private var horizontalMargin: CGFloat {
         self.edgeInsets.top + self.edgeInsets.bottom + (self.spacing*CGFloat(self.arrangedSubviews.count))
     }
-    
-    private var willSleepMode: FanMode? = nil // fan mode before sleep
-    private var willSleepSpeed: Int? = nil // fan speed before sleep
     
     public init(_ fan: Fan, width: CGFloat, callback: @escaping (() -> Void)) {
         self.fan = fan
@@ -625,7 +621,6 @@ internal class FanView: NSStackView {
         self.nameAndSpeed()
         self.setupControls()
         
-        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(self.wakeListener), name: NSWorkspace.didWakeNotification, object: nil)
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(self.sleepListener), name: NSWorkspace.willSleepNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(self.syncFanSpeed), name: .syncFansControl, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(self.changeHelperState), name: .fanHelperState, object: nil)
@@ -975,44 +970,13 @@ internal class FanView: NSStackView {
         NotificationCenter.default.post(name: .syncFansControl, object: nil, userInfo: ["speed": Int(self.fan.maxSpeed)])
     }
     
-    @objc private func wakeListener() {
-        self.resetModeAfterSleep = true
-        
-        if self.speedState {
-            if let mode = self.willSleepMode, let speed = self.willSleepSpeed {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
-                    guard let self else { return }
-                    SMCHelper.shared.setFanMode(self.fan.id, mode: mode.rawValue)
-                    self.modeButtons?.setMode(mode)
-                    if !mode.isAutomatic {
-                        self.setSpeed(value: speed, then: { [weak self] in
-                            DispatchQueue.main.async { [weak self] in
-                                self?.sliderValueField?.textColor = .systemBlue
-                            }
-                        })
-                    }
-                }
-            }
-            self.willSleepMode = nil
-            self.willSleepSpeed = nil
-        }
-        
-        if let value = self.fan.customSpeed, !self.fan.mode.isAutomatic {
-            self.setSpeed(value: value, then: { [weak self] in
-                DispatchQueue.main.async { [weak self] in
-                    self?.sliderValueField?.textColor = .systemBlue
-                }
-            })
-        }
-    }
-    
+    // Fail-safe: sleeping hands the fans back to macOS; waking does NOT re-apply the
+    // manual speed (H2). setMode(.automatic) also stores the automatic mode.
     @objc private func sleepListener() {
         guard SMCHelper.shared.isActive(), let mode = self.fan.customMode, !mode.isAutomatic else { return }
         
-        self.willSleepMode = mode
-        self.willSleepSpeed = self.fan.customSpeed
-        SMCHelper.shared.setFanMode(fan.id, mode: FanMode.automatic.rawValue)
         self.modeButtons?.setMode(.automatic)
+        NotificationCenter.default.post(name: .checkFanModes, object: nil)
     }
     
     @objc private func syncFanSpeed(_ notification: Notification) {
@@ -1051,15 +1015,6 @@ internal class FanView: NSStackView {
                 
                 let percentage = value.percentage < 0 ? 0 : value.percentage
                 self.barView.setValue(ColorValue(Double(percentage) / 100))
-                
-                if self.resetModeAfterSleep && !value.mode.isAutomatic {
-                    if self.sliderValueField?.stringValue != "" && self.slider?.doubleValue != value.value {
-                        self.slider?.doubleValue = value.value
-                        self.sliderValueField?.stringValue = ""
-                    }
-                    self.modeButtons?.setMode(.forced)
-                    self.resetModeAfterSleep = false
-                }
                 
                 self.ready = true
             }

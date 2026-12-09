@@ -149,7 +149,10 @@ internal class Popup: PopupWrapper {
                 container.setFrameSize(NSSize(width: container.frame.width, height: h))
             }
             self.addArrangedSubview(container)
-            self.manualFanControl()
+            // A rebuild (sensor toggled in settings) keeps the chosen preset and its curve.
+            if self.activePreset == nil {
+                self.manualFanControl()
+            }
         }
         
         var types: [SensorType] = []
@@ -290,8 +293,10 @@ internal class Popup: PopupWrapper {
         guard let button = self.presetButton else { return }
         if let name = self.activePreset, let index = self.presets.firstIndex(where: { $0.name == name }) {
             button.selectItem(at: index)
+            button.toolTip = nil
         } else {
             button.selectItem(at: button.numberOfItems - 1)
+            button.toolTip = "Personalizado es un indicador, no se elige: ningún preset está activo (moviste un ventilador a mano o el último preset no se aplicó)."
         }
     }
     
@@ -308,8 +313,10 @@ internal class Popup: PopupWrapper {
             view.applyPreset(rpm: rpm) { [weak self] ok in
                 guard !ok else { return }
                 DispatchQueue.main.async {
+                    guard self?.activePreset != nil else { return }
                     self?.activePreset = nil
                     self?.showActivePreset()
+                    _ = showNotification(title: "No se pudo aplicar \(name)", subtitle: "El helper no confirmó el cambio de los ventiladores.")
                 }
             }
         }
@@ -372,14 +379,18 @@ internal class Popup: PopupWrapper {
     // Returns false when there is no fan view (the caller then talks to the helper).
     internal func applyGuard(_ action: FanGuardAction) -> Bool {
         let views = self.fanViews.filter({ $0.fan.maxSpeed != $0.fan.minSpeed })
-        guard !views.isEmpty, action != .none else { return false }
+        guard action != .none else { return false }
+        // Forget the preset even when the fans are hidden, so a rebuild cannot hand
+        // control back to a curve over the guard.
+        self.curvePercent = nil
+        self.activePreset = action == .automatic ? FanPresets.automaticName : nil
+        guard !views.isEmpty else { return false }
         views.forEach { view in
             view.applyPreset(rpm: action == .maximum ? Int(view.fan.maxSpeed) : nil) { _ in }
         }
         if action == .automatic {
             NotificationCenter.default.post(name: .checkFanModes, object: nil)
         }
-        self.activePreset = action == .automatic ? FanPresets.automaticName : nil
         self.showActivePreset()
         return true
     }

@@ -12,20 +12,25 @@ import Kit
 
 internal class CurveEditorView: NSView {
     // nil when no preset has a curve: only the guard line can be moved.
+    internal static let size = NSSize(width: 332, height: 188)
+    
     internal var curve: FanCurve? {
         didSet {
-            self.needsDisplay = true
+            self.edited()
             self.onPointsChanged?(self.curve?.points.count ?? 0)
         }
     }
-    internal var limit: Int = FanPresets.defaultGuardLimit { didSet { self.needsDisplay = true } }
-    internal var hottest: Double? { didSet { self.needsDisplay = true } }
+    internal var limit: Int = FanPresets.defaultGuardLimit { didSet { self.edited() } }
+    // Live readings, every 1-3 s: redraw only when they really change.
+    internal var hottest: Double? { didSet { if hottest != oldValue { self.needsDisplay = true } } }
     // Where the fans really are now (fastest fan, 0...100), in any mode, automatic included.
-    internal var fanPercent: Double? { didSet { self.needsDisplay = true } }
+    internal var fanPercent: Double? { didSet { if fanPercent != oldValue { self.needsDisplay = true } } }
     // Called once per edit: on mouse release or on each key press.
     internal var onChange: ((FanCurve?, Int) -> Void)?
     internal var onPointsChanged: ((Int) -> Void)?
 
+    private static let samples = stride(from: 30.0, through: 100, by: 0.5).map { $0 }
+    
     private enum Handle: Equatable {
         case point(Int), limit
     }
@@ -33,7 +38,7 @@ internal class CurveEditorView: NSView {
     private var hovered: Handle? = nil
     private var removing: Bool = false // a point dragged out of the chart is removed on release
     // Keyboard and VoiceOver move this one: Tab switches, arrows move it, Delete removes a point.
-    private var focused: Handle = .limit
+    private var focused: Handle = .limit { didSet { self.edited() } }
     private var showsFocus: Bool = false // only after a key press, never on mouse use
     // Left room for the % labels, right room for half of "100°", top for the guard tag.
     private let inset = NSEdgeInsets(top: 26, left: 30, bottom: 20, right: 12)
@@ -101,15 +106,15 @@ internal class CurveEditorView: NSView {
         let tag = self.limitTag()
         NSColor.systemRed.withAlphaComponent(limitActive ? 1 : 0.9).setFill()
         NSBezierPath(roundedRect: tag, xRadius: tag.height / 2, yRadius: tag.height / 2).fill()
-        self.text("Protección \(self.limit)°", at: NSPoint(x: tag.midX, y: tag.minY + 3), align: .center, color: .white, weight: .semibold)
+        self.text(self.limitLabel, at: NSPoint(x: tag.midX, y: tag.minY + 3), align: .center, color: .white, weight: .semibold)
 
-        // Curve: smooth through every point, sampled every half degree.
+        // Curve: smooth through every point, sampled every half degree in one pass.
         if let curve = self.curve {
             let path = NSBezierPath()
-            path.move(to: NSPoint(x: plot.minX, y: self.y(FanPresets.curveValue(curve, temperature: FanPresets.chartRange.lowerBound))))
-            for tenth in stride(from: 305, through: 1000, by: 5) {
-                let t = Double(tenth) / 10
-                path.line(to: NSPoint(x: self.x(t), y: self.y(FanPresets.curveValue(curve, temperature: t))))
+            let values = FanPresets.curveValues(curve, temperatures: Self.samples)
+            path.move(to: NSPoint(x: self.x(Self.samples[0]), y: self.y(values[0])))
+            for (t, value) in zip(Self.samples, values).dropFirst() {
+                path.line(to: NSPoint(x: self.x(t), y: self.y(value)))
             }
             path.lineWidth = 2
             path.lineJoinStyle = .round
@@ -162,11 +167,21 @@ internal class CurveEditorView: NSView {
         }
     }
 
+    private var limitLabel: String { "Protección \(self.limit)°" }
+    private var limitTagWidth: (limit: Int, width: CGFloat)? = nil // measured once per value
+    
     private func limitTag() -> NSRect {
-        let label = "Protección \(self.limit)°"
-        let width = (label as NSString).size(withAttributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 9, weight: .semibold)]).width + 12
-        let x = Swift.min(Swift.max(self.x(Double(self.limit)) - width / 2, 2), self.bounds.width - width - 2)
-        return NSRect(x: x, y: self.plot.maxY + 6, width: width, height: 15)
+        if self.limitTagWidth?.limit != self.limit {
+            let width = (self.limitLabel as NSString).size(withAttributes: [.font: Self.semibold9]).width + 12
+            self.limitTagWidth = (self.limit, width)
+        }
+        let width = self.limitTagWidth?.width ?? 0
+        return NSRect(x: self.inside(self.x(Double(self.limit)) - width / 2, width: width, margin: 2), y: self.plot.maxY + 6, width: width, height: 15)
+    }
+    
+    // Keeps something `width` wide inside the chart, `margin` away from both edges.
+    private func inside(_ x: CGFloat, width: CGFloat, margin: CGFloat) -> CGFloat {
+        Swift.min(Swift.max(x, margin), self.bounds.width - width - margin)
     }
 
     private func focusRect(_ handle: Handle) -> NSRect {
@@ -201,18 +216,23 @@ internal class CurveEditorView: NSView {
 
     // Value bubble over the point being dragged, kept inside the chart.
     private func pill(_ string: String, above point: NSPoint) {
-        let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .medium), .foregroundColor: NSColor.windowBackgroundColor]
+        let attributes: [NSAttributedString.Key: Any] = [.font: Self.medium10, .foregroundColor: NSColor.windowBackgroundColor]
         let size = (string as NSString).size(withAttributes: attributes)
         var rect = NSRect(x: point.x - size.width / 2 - 6, y: point.y + 12, width: size.width + 12, height: size.height + 4)
         if rect.maxY > self.bounds.maxY - 2 { rect.origin.y = point.y - 12 - rect.height }
-        rect.origin.x = Swift.min(Swift.max(rect.minX, 2), self.bounds.width - rect.width - 2)
+        rect.origin.x = self.inside(rect.minX, width: rect.width, margin: 2)
         NSColor.labelColor.withAlphaComponent(0.85).setFill()
         NSBezierPath(roundedRect: rect, xRadius: rect.height / 2, yRadius: rect.height / 2).fill()
         (string as NSString).draw(at: NSPoint(x: rect.minX + 6, y: rect.minY + 2), withAttributes: attributes)
     }
 
+    // Fonts built once, not on every label of every redraw.
+    private static let medium9 = NSFont.monospacedDigitSystemFont(ofSize: 9, weight: .medium)
+    private static let semibold9 = NSFont.monospacedDigitSystemFont(ofSize: 9, weight: .semibold)
+    private static let medium10 = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .medium)
+    
     private func text(_ string: String, at point: NSPoint, align: NSTextAlignment, color: NSColor = .tertiaryLabelColor, weight: NSFont.Weight = .medium) {
-        let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 9, weight: weight), .foregroundColor: color]
+        let attributes: [NSAttributedString.Key: Any] = [.font: weight == .semibold ? Self.semibold9 : Self.medium9, .foregroundColor: color]
         let size = (string as NSString).size(withAttributes: attributes)
         var origin = point
         if align == .center {
@@ -220,7 +240,7 @@ internal class CurveEditorView: NSView {
         } else if align == .right {
             origin.x -= size.width
         }
-        origin.x = Swift.min(Swift.max(origin.x, 1), self.bounds.width - size.width - 1)
+        origin.x = self.inside(origin.x, width: size.width, margin: 1)
         (string as NSString).draw(at: origin, withAttributes: attributes)
     }
 
@@ -305,7 +325,6 @@ internal class CurveEditorView: NSView {
         case .limit:
             self.limit = FanPresets.guardLimit(Int(self.temperature(location.x)))
         }
-        self.updateAccessibility()
     }
 
     override func mouseUp(with event: NSEvent) {
@@ -317,7 +336,6 @@ internal class CurveEditorView: NSView {
         self.dragging = nil
         self.removing = false
         self.needsDisplay = true
-        self.updateAccessibility()
         self.onChange?(self.curve, self.limit)
         self.mouseMoved(with: event)
     }
@@ -343,7 +361,6 @@ internal class CurveEditorView: NSView {
             let index = order.firstIndex(of: self.focused) ?? 0
             self.focused = order[(index + 1) % order.count]
             self.needsDisplay = true
-            self.updateAccessibility()
         case 123: self.step(dx: -1, dy: 0)
         case 124: self.step(dx: 1, dy: 0)
         case 125: self.step(dx: 0, dy: -1)
@@ -352,7 +369,6 @@ internal class CurveEditorView: NSView {
             guard case .point(let index) = self.focused, let curve = self.curve else { return }
             self.curve = FanPresets.removePoint(curve, index: index)
             self.focused = .limit
-            self.updateAccessibility()
             self.onChange?(self.curve, self.limit)
         default: super.keyDown(with: event)
         }
@@ -366,7 +382,6 @@ internal class CurveEditorView: NSView {
         case .limit:
             self.limit = FanPresets.guardLimit(self.limit + Int(dx + dy))
         }
-        self.updateAccessibility()
         self.onChange?(self.curve, self.limit)
     }
 
@@ -380,7 +395,13 @@ internal class CurveEditorView: NSView {
         return true
     }
 
-    internal func updateAccessibility() {
+    // Every edit (curve, limit, focused point) redraws and tells VoiceOver.
+    private func edited() {
+        self.needsDisplay = true
+        self.updateAccessibility()
+    }
+    
+    private func updateAccessibility() {
         var label = "Protección térmica a \(self.limit) °C."
         if let points = self.curve?.points {
             label = "Curva de \(points.count) puntos: " + points.map { "\(Int($0.percent)) % a \(Int($0.temperature)) °C" }.joined(separator: ", ") + ". " + label
@@ -408,7 +429,7 @@ private extension Array {
 
 // Popover content: title, chart, and a footer with the point count, a hint and Restablecer.
 internal class CurveEditorController: NSViewController {
-    internal let chart = CurveEditorView(frame: NSRect(x: 0, y: 0, width: 332, height: 188))
+    internal let chart = CurveEditorView(frame: NSRect(origin: .zero, size: CurveEditorView.size))
     private let presetName: String?
     private let count = NSTextField(labelWithString: "")
 
@@ -421,14 +442,13 @@ internal class CurveEditorController: NSViewController {
         self.chart.curve = curve
         self.chart.limit = limit
         self.chart.hottest = hottest
-        self.chart.updateAccessibility()
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
-    private static let width: CGFloat = 332
+    private static let width: CGFloat = CurveEditorView.size.width
     private static let margin: CGFloat = 20
     
     override func loadView() {
@@ -484,7 +504,7 @@ internal class CurveEditorController: NSViewController {
             previous = row
         }
         NSLayoutConstraint.activate([
-            self.chart.heightAnchor.constraint(equalToConstant: 188),
+            self.chart.heightAnchor.constraint(equalToConstant: CurveEditorView.size.height),
             view.widthAnchor.constraint(equalToConstant: Self.width + Self.margin * 2),
             previous!.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -16)
         ])
@@ -500,7 +520,6 @@ internal class CurveEditorController: NSViewController {
     
     @objc private func reset() {
         self.chart.curve = FanPresets.defaultCurve
-        self.chart.updateAccessibility()
         self.chart.onChange?(self.chart.curve, self.chart.limit)
     }
 }

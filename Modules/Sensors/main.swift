@@ -12,6 +12,28 @@
 import Cocoa
 import Kit
 
+// Where the presets and the guard limit are stored (one key and one default each), and which
+// readings count for the guard and the curve: CPU and GPU temperatures.
+internal enum FanStore {
+    static var guardLimit: Int {
+        get { FanPresets.guardLimit(Store.shared.int(key: "fan_guard_limit", defaultValue: FanPresets.defaultGuardLimit)) }
+        set { Store.shared.set(key: "fan_guard_limit", value: FanPresets.guardLimit(newValue)) }
+    }
+    
+    static var presets: [FanPreset] {
+        get { FanPresets.decode(Store.shared.data(key: "fan_presets")) }
+        set {
+            if let data = FanPresets.encode(newValue) {
+                Store.shared.set(key: "fan_presets", value: data)
+            }
+        }
+    }
+    
+    static func cpuGpuTemperatures(_ sensors: [Sensor_p]) -> [Double] {
+        sensors.filter({ $0.type == .temperature && ($0.group == .CPU || $0.group == .GPU) }).map({ $0.value })
+    }
+}
+
 public class Sensors: Module {
     private var sensorsReader: SensorsReader?
     private let popupView: Popup
@@ -105,8 +127,8 @@ public class Sensors: Module {
     private func checkFanGuard(_ sensors: [Sensor_p]) {
         let fans = sensors.compactMap({ $0 as? Fan }).filter({ !$0.isComputed })
         let manual = fans.contains(where: { !($0.customMode?.isAutomatic ?? true) })
-        let temperatures = sensors.filter({ $0.type == .temperature && ($0.group == .CPU || $0.group == .GPU) }).map({ $0.value })
-        let limit = Double(FanPresets.guardLimit(Store.shared.int(key: "fan_guard_limit", defaultValue: FanPresets.defaultGuardLimit)))
+        let temperatures = FanStore.cpuGpuTemperatures(sensors)
+        let limit = Double(FanStore.guardLimit)
         
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
@@ -153,7 +175,7 @@ public class Sensors: Module {
                 }
             }
             
-            let hottest = temperatures.filter({ $0 > 0 }).max().map({ temperature($0) }) ?? ""
+            let hottest = FanPresets.hottest(temperatures).map({ temperature($0) }) ?? ""
             _ = showNotification(
                 title: action == .maximum ? "Ventiladores al máximo" : "Ventiladores en automático",
                 subtitle: action == .maximum ? "CPU/GPU a \(hottest), límite \(temperature(limit))." : "Se perdió la lectura de temperatura."

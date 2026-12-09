@@ -46,7 +46,7 @@ internal class Popup: PopupWrapper {
         }
     }
     // Read before anything runs: detecting automatic fans at startup clears the stored value.
-    private var presetToRestore: String? = Store.shared.string(key: "fan_active_preset", defaultValue: "")
+    private var presetToRestore: String? = Store.shared.exist(key: "fan_active_preset") ? Store.shared.string(key: "fan_active_preset", defaultValue: "") : nil
     private var indicator: PresetIndicator = .manual
     private var presetButton: NSPopUpButton? = nil
     private var presetLabel: NSTextField? = nil
@@ -61,6 +61,8 @@ internal class Popup: PopupWrapper {
     private var presetBeforeGuard: String? = nil
     private var curvePercent: Int? = nil // last percent sent by a curve preset
     private var fanViews: [FanView] { self.list.values.compactMap { $0 as? FanView } }
+    // Fans whose speed can be set (min differs from max): presets and the guard act on these.
+    private var controllableFanViews: [FanView] { self.fanViews.filter({ $0.fan.maxSpeed != $0.fan.minSpeed }) }
     
     public init() {
         super.init(ModuleType.sensors, frame: NSRect( x: 0, y: 0, width: Constants.Popup.width, height: 0))
@@ -327,7 +329,7 @@ internal class Popup: PopupWrapper {
     // Edits from settings: a renamed active preset stays active, and an edited one is sent to the fans.
     @objc private func reloadPresets(_ notification: Notification? = nil) {
         let old = self.presets
-        self.presets = FanPresets.decode(Store.shared.data(key: "fan_presets"))
+        self.presets = FanStore.presets
         if let from = notification?.userInfo?["from"] as? String, let to = notification?.userInfo?["to"] as? String,
            self.activePreset == from {
             self.activePreset = to
@@ -395,7 +397,7 @@ internal class Popup: PopupWrapper {
     
     // Curve presets: re-target the fans on every reading, with hysteresis.
     private func followCurve(_ values: [Sensor_p]) {
-        self.lastHottest = FanPresets.hottest(values.filter({ $0.type == .temperature && ($0.group == .CPU || $0.group == .GPU) }).map({ $0.value }))
+        self.lastHottest = FanPresets.hottest(FanStore.cpuGpuTemperatures(values))
         self.lastFanPercent = FanPresets.fanPercent(values.compactMap({ $0 as? Fan }).filter({ !$0.isComputed }).map({ (rpm: $0.value, min: $0.minSpeed, max: $0.maxSpeed) }))
         if let editor = self.curveEditor {
             editor.chart.hottest = self.lastHottest
@@ -406,7 +408,7 @@ internal class Popup: PopupWrapper {
         let percent = FanPresets.curvePercent(curve, temperature: hottest)
         guard FanPresets.curveStep(last: self.curvePercent, new: percent) else { return }
         self.curvePercent = percent
-        self.fanViews.filter({ $0.fan.maxSpeed != $0.fan.minSpeed }).forEach { view in
+        self.controllableFanViews.forEach { view in
             let rpm = FanPresets.rpm(percent: percent, min: view.fan.minSpeed, max: view.fan.maxSpeed)
             view.applyPreset(rpm: rpm) { [weak self] ok in
                 guard !ok else { return }
@@ -433,7 +435,7 @@ internal class Popup: PopupWrapper {
         if Date().timeIntervalSince(self.curveClosedAt) < 0.3 { return }
         let active = self.presets.first(where: { $0.name == self.activePreset && $0.curve != nil })
         let preset = active ?? self.presets.first(where: { $0.curve != nil })
-        let limit = FanPresets.guardLimit(Store.shared.int(key: "fan_guard_limit", defaultValue: FanPresets.defaultGuardLimit))
+        let limit = FanStore.guardLimit
         let controller = CurveEditorController(presetName: preset?.name, curve: preset?.curve, limit: limit, hottest: self.lastHottest)
         controller.chart.fanPercent = self.lastFanPercent
         controller.chart.onChange = { [weak self] curve, limit in
@@ -449,15 +451,13 @@ internal class Popup: PopupWrapper {
     }
     
     private var curveEditor: CurveEditorController? {
-        self.curvePopover?.isShown == true ? self.curvePopover?.contentViewController as? CurveEditorController : nil
+        self.curvePopover?.contentViewController as? CurveEditorController
     }
     
     private func saveCurve(_ name: String?, curve: FanCurve?, limit: Int) {
-        Store.shared.set(key: "fan_guard_limit", value: FanPresets.guardLimit(limit))
+        FanStore.guardLimit = limit
         guard let name, let curve else { return }
-        if let data = FanPresets.encode(FanPresets.setCurve(curve, of: name, in: self.presets)) {
-            Store.shared.set(key: "fan_presets", value: data)
-        }
+        FanStore.presets = FanPresets.setCurve(curve, of: name, in: self.presets)
         NotificationCenter.default.post(name: .fanPresetsChanged, object: self)
     }
     
@@ -498,7 +498,7 @@ internal class Popup: PopupWrapper {
         
         let group = DispatchGroup()
         var success = true
-        self.fanViews.filter({ $0.fan.maxSpeed != $0.fan.minSpeed }).forEach { view in
+        self.controllableFanViews.forEach { view in
             let fan = view.fan
             var rpm = preset.isAutomatic ? nil : FanPresets.target(preset, fanId: fan.id, min: fan.minSpeed, max: fan.maxSpeed)
             if let curve = preset.curve {
@@ -533,8 +533,7 @@ internal class Popup: PopupWrapper {
     // Applies the thermal guard through the fan views so the popup shows the real state.
     // Returns false when there is no fan view (the caller then talks to the helper).
     internal func applyGuard(_ action: FanGuardAction) -> Bool {
-        let views = self.fanViews.filter({ $0.fan.maxSpeed != $0.fan.minSpeed })
-        guard action != .none else { return false }
+        let views = self.controllableFanViews
         // Forget the preset even when the fans are hidden, so a rebuild cannot hand
         // control back to a curve over the guard.
         self.showPresetStatus(nil)
@@ -1660,8 +1659,7 @@ private enum PresetIndicator {
         case .manual:
             return "Moviste un ventilador a mano (o el último preset no se aplicó). Elige un preset para volver a uno."
         case .protection:
-            let limit = FanPresets.guardLimit(Store.shared.int(key: "fan_guard_limit", defaultValue: FanPresets.defaultGuardLimit))
-            return "CPU o GPU llegó a \(limit) °C: ventiladores al máximo hasta que elijas otro preset."
+            return "CPU o GPU pasó de \(FanStore.guardLimit) °C por 10 s: ventiladores al máximo. Vuelven a tu preset al enfriarse; elegir un preset la anula."
         }
     }
 }
@@ -1669,6 +1667,7 @@ private enum PresetIndicator {
 extension Popup: NSPopoverDelegate {
     func popoverDidClose(_ notification: Notification) {
         guard (notification.object as? NSPopover) === self.curvePopover else { return }
+        self.curvePopover = nil // releases the chart until it opens again
         self.curveClosedAt = Date()
         self.curveButton?.currentState = false
     }

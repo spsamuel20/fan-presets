@@ -42,7 +42,7 @@ public struct FanCurve: Codable, Equatable {
         for point in points.sorted(by: { $0.temperature < $1.temperature }).prefix(FanPresets.maxCurvePoints) {
             guard sorted.last.map({ point.temperature > $0.temperature }) ?? true else { continue }
             let floor = sorted.last?.percent ?? 0
-            sorted.append(CurvePoint(point.temperature, Swift.max(floor, Swift.min(100, Swift.max(0, point.percent)))))
+            sorted.append(CurvePoint(point.temperature, Swift.max(floor, point.percent.clamped(0...100))))
         }
         self.points = sorted
     }
@@ -97,7 +97,7 @@ public enum FanPresets {
     private static let curvePointGap = 2.0 // °C between neighbouring points
 
     public static func clamp(_ percent: Int) -> Int {
-        Swift.max(0, Swift.min(100, percent))
+        percent.clamped(0...100)
     }
 
     // Single percent->RPM formula, also used by "Synchronize fan's control" in popup.swift.
@@ -151,7 +151,7 @@ public enum FanPresets {
     
     // Where the fans are now, as the chart's percent: the fastest fan within its min...max range.
     public static func fanPercent(_ fans: [(rpm: Double, min: Double, max: Double)]) -> Double? {
-        fans.filter({ $0.max > $0.min }).map({ Swift.min(100, Swift.max(0, ($0.rpm - $0.min) / ($0.max - $0.min) * 100)) }).max()
+        fans.filter({ $0.max > $0.min }).map({ (($0.rpm - $0.min) / ($0.max - $0.min) * 100).clamped(0...100) }).max()
     }
     
     // Zero or negative values are failed reads, not temperatures.
@@ -165,31 +165,37 @@ public enum FanPresets {
     
     // Monotone cubic (Fritsch-Butland PCHIP): smooth through every point, never overshooting,
     // so the fans never slow down while the temperature rises.
-    public static func curveValue(_ curve: FanCurve, temperature t: Double) -> Double {
+    public static func curveValue(_ curve: FanCurve, temperature: Double) -> Double {
+        curveValues(curve, temperatures: [temperature])[0]
+    }
+    
+    // Same curve at many temperatures (the chart draws ~140): the slopes are worked out once.
+    public static func curveValues(_ curve: FanCurve, temperatures: [Double]) -> [Double] {
         let p = curve.points
-        guard let first = p.first, let last = p.last else { return 0 }
-        if t <= first.temperature { return first.percent }
-        if t >= last.temperature { return last.percent }
+        guard let first = p.first, let last = p.last else { return temperatures.map { _ in 0 } }
         let n = p.count
+        guard n > 1 else { return temperatures.map { _ in first.percent } }
         let h = (0..<n - 1).map { p[$0 + 1].temperature - p[$0].temperature }
         let d = (0..<n - 1).map { (p[$0 + 1].percent - p[$0].percent) / h[$0] }
         var m = [Double](repeating: 0, count: n)
         m[0] = d[0]
         m[n - 1] = d[n - 2]
-        if n > 2 {
-            for i in 1..<n - 1 where d[i - 1] > 0 && d[i] > 0 {
-                let w1 = 2 * h[i] + h[i - 1]
-                let w2 = h[i] + 2 * h[i - 1]
-                m[i] = (w1 + w2) / (w1 / d[i - 1] + w2 / d[i])
-            }
+        for i in 1..<n - 1 where d[i - 1] > 0 && d[i] > 0 {
+            let w1 = 2 * h[i] + h[i - 1]
+            let w2 = h[i] + 2 * h[i - 1]
+            m[i] = (w1 + w2) / (w1 / d[i - 1] + w2 / d[i])
         }
-        let k = (0..<n - 1).last(where: { p[$0].temperature <= t }) ?? 0
-        let s = (t - p[k].temperature) / h[k]
-        let s2 = s * s
-        let s3 = s2 * s
-        let value = (2 * s3 - 3 * s2 + 1) * p[k].percent + (s3 - 2 * s2 + s) * h[k] * m[k]
-            + (-2 * s3 + 3 * s2) * p[k + 1].percent + (s3 - s2) * h[k] * m[k + 1]
-        return Swift.min(p[k + 1].percent, Swift.max(p[k].percent, value))
+        return temperatures.map { t in
+            if t <= first.temperature { return first.percent }
+            if t >= last.temperature { return last.percent }
+            let k = (0..<n - 1).last(where: { p[$0].temperature <= t }) ?? 0
+            let s = (t - p[k].temperature) / h[k]
+            let s2 = s * s
+            let s3 = s2 * s
+            let value = (2 * s3 - 3 * s2 + 1) * p[k].percent + (s3 - 2 * s2 + s) * h[k] * m[k]
+                + (-2 * s3 + 3 * s2) * p[k + 1].percent + (s3 - s2) * h[k] * m[k + 1]
+            return value.clamped(p[k].percent...p[k + 1].percent)
+        }
     }
     
     // Chart edits. Lightroom style: a new point lands on the curve, so the shape does not jump.
@@ -209,6 +215,7 @@ public enum FanPresets {
         let high = next.map { $0.temperature - curvePointGap } ?? chartRange.upperBound
         let floor = previous?.percent ?? 0
         let ceiling = next?.percent ?? 100
+        // Neighbour bounds can cross on old, tight curves: min/max never traps like a reversed range.
         points[index] = CurvePoint(Swift.min(high, Swift.max(low, temperature)), Swift.min(ceiling, Swift.max(floor, percent)))
         return FanCurve(points: points)
     }
@@ -296,7 +303,7 @@ public enum FanPresets {
     public static let defaultGuardLimit = 100
     
     public static func guardLimit(_ value: Int) -> Int {
-        Swift.max(75, Swift.min(100, value))
+        value.clamped(75...100)
     }
     
     // Curve chart: temperatures from 30 to 100 °C across the width, in whole degrees.
@@ -308,7 +315,7 @@ public enum FanPresets {
     
     public static func chartTemperature(_ fraction: Double) -> Double {
         let value = chartRange.lowerBound + fraction * (chartRange.upperBound - chartRange.lowerBound)
-        return Swift.max(chartRange.lowerBound, Swift.min(chartRange.upperBound, value.rounded()))
+        return value.rounded().clamped(chartRange)
     }
     
     // The active percent preset, when an edit changed it, so the fans follow the edit.
@@ -337,7 +344,13 @@ public enum FanPresets {
         guard presets.indices.contains(from), from != 0, !presets[from].isAutomatic, from != to else { return presets }
         var moved = presets
         let preset = moved.remove(at: from)
-        moved.insert(preset, at: Swift.min(Swift.max(1, to), moved.count))
+        moved.insert(preset, at: to.clamped(1...moved.count))
         return moved
+    }
+}
+
+public extension Comparable {
+    func clamped(_ range: ClosedRange<Self>) -> Self {
+        Swift.min(Swift.max(self, range.lowerBound), range.upperBound)
     }
 }

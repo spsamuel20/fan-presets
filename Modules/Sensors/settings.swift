@@ -32,7 +32,8 @@ internal class Settings: NSStackView, Settings_v {
     private var sensorsPrefs: PreferencesSection?
     private var selectedSensor: String = "Average System Total"
     
-    private var presets: [FanPreset] = FanPresets.decode(Store.shared.data(key: "fan_presets"))
+    private var presets: [FanPreset] = FanStore.presets
+    private var presetsStale: Bool = false
     private var editingPreset: String = ""
     private var presetsSection: PreferencesSection? = nil
     private var fanPercentSliders: [NSSlider] = []
@@ -265,9 +266,7 @@ internal class Settings: NSStackView, Settings_v {
     
     private func savePresets(_ presets: [FanPreset], rebuild: Bool = true, renamed: (from: String, to: String)? = nil) {
         self.presets = presets
-        if let data = FanPresets.encode(presets) {
-            Store.shared.set(key: "fan_presets", value: data)
-        }
+        FanStore.presets = presets
         let info = renamed.map { ["from": $0.from, "to": $0.to] }
         NotificationCenter.default.post(name: .fanPresetsChanged, object: self, userInfo: info)
         if rebuild {
@@ -276,9 +275,21 @@ internal class Settings: NSStackView, Settings_v {
     }
     
     // The curve chart in the popup also edits presets: reload so this editor does not save stale ones.
+    // Rebuilt now only while this view is in a window; otherwise when it is shown again.
     @objc private func presetsChangedElsewhere(_ notification: Notification) {
         guard (notification.object as AnyObject?) !== self else { return }
-        self.presets = FanPresets.decode(Store.shared.data(key: "fan_presets"))
+        self.presets = FanStore.presets
+        if self.window != nil {
+            self.presetsEditor()
+        } else {
+            self.presetsStale = true
+        }
+    }
+    
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard self.window != nil, self.presetsStale else { return }
+        self.presetsStale = false
         self.presetsEditor()
     }
     
@@ -381,7 +392,6 @@ private class PresetOrderList: NSView {
     var onSelect: ((String) -> Void)?
     var onMove: ((Int, Int) -> Void)?
     
-    private var names: [String]
     private var selected: String
     private var rows: [PresetOrderRow] = [] // in display order
     private static let rowHeight: CGFloat = 28
@@ -398,7 +408,6 @@ private class PresetOrderList: NSView {
     override var acceptsFirstResponder: Bool { true }
     
     init(names: [String], selected: String) {
-        self.names = names
         self.selected = selected
         super.init(frame: .zero)
         self.rows = names.map { PresetOrderRow(name: $0) }
@@ -469,9 +478,7 @@ private class PresetOrderList: NSView {
         var order = Array(self.rows.indices)
         order.remove(at: from)
         order.insert(from, at: slot)
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.15
-            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.23, 1, 0.32, 1)
+        Self.slide {
             for (position, index) in order.enumerated() where index != from {
                 self.rows[index].animator().setFrameOrigin(self.frame(for: position).origin)
             }
@@ -490,13 +497,20 @@ private class PresetOrderList: NSView {
         let to = self.slot
         self.rows[from].isLifted = false
         self.rows.insert(self.rows.remove(at: from), at: to)
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.15
-            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.23, 1, 0.32, 1)
+        Self.slide {
             self.rows.enumerated().forEach { $1.animator().setFrameOrigin(self.frame(for: $0).origin) }
         }
         if to != from {
             self.commitMove(from: from, to: to)
+        }
+    }
+    
+    // Short strong ease-out: rows make room right away and settle softly.
+    private static func slide(_ changes: () -> Void) {
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.15
+            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.23, 1, 0.32, 1)
+            changes()
         }
     }
     
@@ -509,7 +523,6 @@ private class PresetOrderList: NSView {
     }
     
     private func commitMove(from: Int, to: Int) {
-        self.names.insert(self.names.remove(at: from), at: to)
         self.onMove?(from, to)
     }
     
@@ -517,18 +530,18 @@ private class PresetOrderList: NSView {
     
     override func keyDown(with event: NSEvent) {
         guard event.keyCode == 125 || event.keyCode == 126,
-              let current = self.names.firstIndex(of: self.selected) else {
+              let current = self.rows.firstIndex(where: { $0.name == self.selected }) else {
             super.keyDown(with: event)
             return
         }
         let target = current + (event.keyCode == 125 ? 1 : -1)
-        guard self.names.indices.contains(target) else { return }
+        guard self.rows.indices.contains(target) else { return }
         if event.modifierFlags.contains(.option) {
             self.rows.insert(self.rows.remove(at: current), at: target)
             self.rows.enumerated().forEach { $1.frame = self.frame(for: $0) }
             self.commitMove(from: current, to: target)
         } else {
-            self.choose(self.names[target])
+            self.choose(self.rows[target].name)
         }
     }
 }

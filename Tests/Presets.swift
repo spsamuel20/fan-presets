@@ -233,6 +233,15 @@ final class PresetsTests: XCTestCase {
         }
     }
     
+    func testCurveValuesMatchesOnePointAtATime() {
+        let curve = FanCurve(points: [CurvePoint(40, 0), CurvePoint(55, 30), CurvePoint(70, 35), CurvePoint(92, 100)])
+        let temperatures = stride(from: 30.0, through: 100, by: 0.5).map { $0 }
+        let batch = FanPresets.curveValues(curve, temperatures: temperatures)
+        for (t, value) in zip(temperatures, batch) {
+            XCTAssertEqual(value, FanPresets.curveValue(curve, temperature: t), accuracy: 1e-12)
+        }
+    }
+    
     func testCurvePassesThroughItsPoints() {
         let curve = FanCurve(points: [CurvePoint(50, 0), CurvePoint(70, 40), CurvePoint(90, 100)])
         XCTAssertEqual(FanPresets.curveValue(curve, temperature: 70), 40, accuracy: 1e-9)

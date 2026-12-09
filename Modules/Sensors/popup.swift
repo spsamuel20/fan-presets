@@ -305,7 +305,7 @@ internal class Popup: PopupWrapper {
         }.max() ?? 0
         label.widthAnchor.constraint(equalToConstant: ceil(width) + 4).isActive = true
         
-        let button = NSPopUpButton(frame: .zero, pullsDown: false)
+        let button = DropDownPopUpButton(frame: .zero, pullsDown: false)
         button.autoenablesItems = false
         button.controlSize = .small
         button.font = NSFont.systemFont(ofSize: 12)
@@ -1656,5 +1656,25 @@ extension Popup: NSPopoverDelegate {
         guard (notification.object as? NSPopover) === self.curvePopover else { return }
         self.curveClosedAt = Date()
         self.curveButton?.currentState = false
+    }
+}
+
+// Pop-up that always opens its menu below the button. The standard one lines the checked item
+// up with the button, so with the last preset checked the whole menu opens upwards.
+private class DropDownPopUpButton: NSPopUpButton {
+    override func mouseDown(with event: NSEvent) {
+        guard self.isEnabled, let menu = self.menu else { return }
+        menu.items.forEach {
+            $0.target = self
+            $0.action = #selector(self.pick(_:))
+        }
+        let below = self.isFlipped ? self.bounds.maxY + 3 : self.bounds.minY - 3
+        menu.minimumWidth = self.bounds.width
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: below), in: self)
+    }
+    
+    @objc private func pick(_ item: NSMenuItem) {
+        self.select(item)
+        self.sendAction(self.action, to: self.target)
     }
 }

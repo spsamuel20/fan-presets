@@ -58,6 +58,7 @@ internal class Popup: PopupWrapper {
     private var curveEditorPreset: String? = nil // preset the open chart edits
     private var lastHottest: Double? = nil
     private var lastFanPercent: Double? = nil
+    private var presetBeforeGuard: String? = nil
     private var curvePercent: Int? = nil // last percent sent by a curve preset
     private var fanViews: [FanView] { self.list.values.compactMap { $0 as? FanView } }
     
@@ -538,6 +539,10 @@ internal class Popup: PopupWrapper {
         // control back to a curve over the guard.
         self.showPresetStatus(nil)
         self.curvePercent = nil
+        if action == .maximum, self.indicator != .protection {
+            // Remembered so the fans go back to it once cooled down (restoreAfterGuard).
+            self.presetBeforeGuard = self.activePreset
+        }
         self.activePreset = action == .automatic ? FanPresets.automaticName : nil
         if action == .maximum {
             self.indicator = .protection
@@ -551,6 +556,16 @@ internal class Popup: PopupWrapper {
         }
         self.showActivePreset()
         return true
+    }
+    
+    // Guard over: back to the preset chosen before it tripped, or to Automático when there was
+    // none (the fans were moved by hand). Returns the name shown in the notification.
+    internal func restoreAfterGuard() -> String {
+        let preset = FanPresets.restorable(self.presetBeforeGuard, in: self.presets) ?? FanPresets.automatic
+        self.presetBeforeGuard = nil
+        self.indicator = .manual
+        self.apply(preset)
+        return preset.isAutomatic ? "a Automático" : "al preset \(preset.name)"
     }
     
     // MARK: - Settings

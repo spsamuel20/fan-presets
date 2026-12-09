@@ -126,6 +126,11 @@ public enum FanPresets {
         return previous ?? now
     }
     
+    // Where the fans are now, as the chart's percent: the fastest fan within its min...max range.
+    public static func fanPercent(_ fans: [(rpm: Double, min: Double, max: Double)]) -> Double? {
+        fans.filter({ $0.max > $0.min }).map({ Swift.min(100, Swift.max(0, ($0.rpm - $0.min) / ($0.max - $0.min) * 100)) }).max()
+    }
+    
     // Zero or negative values are failed reads, not temperatures.
     public static func hottest(_ temperatures: [Double]) -> Double? {
         temperatures.filter({ $0 > 0 }).max()

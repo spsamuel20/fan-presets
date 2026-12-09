@@ -266,6 +266,16 @@ final class PresetsTests: XCTestCase {
         XCTAssertEqual(FanPresets.movePoint(curve, index: 0, temperature: 10, percent: 0).points[0], CurvePoint(30, 0))
     }
     
+    func testFanPercentIsTheFastestFanInItsRange() {
+        XCTAssertEqual(FanPresets.fanPercent([(rpm: 1000, min: 1000, max: 5000), (rpm: 3000, min: 1000, max: 5000)]), 50)
+        // Stopped fans (0 rpm, under min) read as 0 %, never negative; over max reads 100 %.
+        XCTAssertEqual(FanPresets.fanPercent([(rpm: 0, min: 1000, max: 5000)]), 0)
+        XCTAssertEqual(FanPresets.fanPercent([(rpm: 6000, min: 1000, max: 5000)]), 100)
+        // No fan, or a fan without a usable range, gives no reading.
+        XCTAssertNil(FanPresets.fanPercent([]))
+        XCTAssertNil(FanPresets.fanPercent([(rpm: 2000, min: 0, max: 0)]))
+    }
+    
     func testRemovePointKeepsAtLeastTwo() {
         let curve = FanCurve(points: [CurvePoint(50, 0), CurvePoint(70, 40), CurvePoint(90, 100)])
         let two = FanPresets.removePoint(curve, index: 1)

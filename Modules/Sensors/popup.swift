@@ -46,6 +46,7 @@ internal class Popup: PopupWrapper {
     private var curvePopover: NSPopover? = nil
     private var curveEditorPreset: String? = nil // preset the open chart edits
     private var lastHottest: Double? = nil
+    private var lastFanPercent: Double? = nil
     private var curvePercent: Int? = nil // last percent sent by a curve preset
     private var fanViews: [FanView] { self.list.values.compactMap { $0 as? FanView } }
     
@@ -369,9 +370,10 @@ internal class Popup: PopupWrapper {
     // Curve presets: re-target the fans on every reading, with hysteresis.
     private func followCurve(_ values: [Sensor_p]) {
         self.lastHottest = FanPresets.hottest(values.filter({ $0.type == .temperature && ($0.group == .CPU || $0.group == .GPU) }).map({ $0.value }))
+        self.lastFanPercent = FanPresets.fanPercent(values.compactMap({ $0 as? Fan }).filter({ !$0.isComputed }).map({ (rpm: $0.value, min: $0.minSpeed, max: $0.maxSpeed) }))
         if let editor = self.curveEditor {
             editor.chart.hottest = self.lastHottest
-            editor.chart.curveActive = self.curveEditorPreset != nil && self.activePreset == self.curveEditorPreset
+            editor.chart.fanPercent = self.lastFanPercent
         }
         guard let name = self.activePreset, let curve = self.presets.first(where: { $0.name == name })?.curve,
               let hottest = self.lastHottest else { return }
@@ -407,7 +409,7 @@ internal class Popup: PopupWrapper {
         let preset = active ?? self.presets.first(where: { $0.curve != nil })
         let limit = FanPresets.guardLimit(Store.shared.int(key: "fan_guard_limit", defaultValue: FanPresets.defaultGuardLimit))
         let controller = CurveEditorController(presetName: preset?.name, curve: preset?.curve, limit: limit, hottest: self.lastHottest)
-        controller.chart.curveActive = preset != nil && preset?.name == self.activePreset
+        controller.chart.fanPercent = self.lastFanPercent
         controller.chart.onChange = { [weak self] curve, limit in
             self?.saveCurve(preset?.name, curve: curve, limit: limit)
         }

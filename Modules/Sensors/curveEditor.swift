@@ -20,8 +20,8 @@ internal class CurveEditorView: NSView {
     }
     internal var limit: Int = FanPresets.defaultGuardLimit { didSet { self.needsDisplay = true } }
     internal var hottest: Double? { didSet { self.needsDisplay = true } }
-    // The live dot sits on the curve only when the fans are really following it.
-    internal var curveActive: Bool = false { didSet { self.needsDisplay = true } }
+    // Where the fans really are now (fastest fan, 0...100), in any mode, automatic included.
+    internal var fanPercent: Double? { didSet { self.needsDisplay = true } }
     // Called once per edit: on mouse release or on each key press.
     internal var onChange: ((FanCurve?, Int) -> Void)?
     internal var onPointsChanged: ((Int) -> Void)?
@@ -126,23 +126,34 @@ internal class CurveEditorView: NSView {
             }
         }
 
-        // Where the hottest CPU/GPU sensor is now; on the curve only if the fans follow it.
+        // Now: hottest CPU/GPU temperature (x) and real fan speed (y), joined by an L to the axes,
+        // so automatic mode can be compared with the curve. Without a fan reading, only the temperature.
         if let hottest = self.hottest, FanPresets.chartRange.contains(hottest) {
-            let following = self.curveActive ? self.curve : nil
-            let top = following.map { NSPoint(x: self.x(hottest), y: self.y(FanPresets.curveValue($0, temperature: hottest))) }
+            let x = self.x(hottest)
+            let dot = self.fanPercent.map { NSPoint(x: x, y: self.y($0)) }
             let dash = NSBezierPath()
-            dash.move(to: NSPoint(x: self.x(hottest), y: plot.minY))
-            dash.line(to: top ?? NSPoint(x: self.x(hottest), y: plot.maxY))
+            dash.move(to: NSPoint(x: x, y: plot.minY))
+            dash.line(to: dot ?? NSPoint(x: x, y: plot.maxY))
+            if let dot {
+                dash.line(to: NSPoint(x: plot.minX, y: dot.y))
+            }
             dash.setLineDash([2, 3], count: 2, phase: 0)
             dash.lineWidth = 1
+            dash.lineJoinStyle = .round
             NSColor.secondaryLabelColor.setStroke()
             dash.stroke()
-            if let top {
+            if let dot, let percent = self.fanPercent {
                 NSColor.labelColor.setFill()
-                NSBezierPath(ovalIn: NSRect(x: top.x - 3, y: top.y - 3, width: 6, height: 6)).fill()
+                NSBezierPath(ovalIn: NSRect(x: dot.x - 3.5, y: dot.y - 3.5, width: 7, height: 7)).fill()
+                if self.dragging == nil {
+                    let label = "\(Int(hottest.rounded()))° · \(Int(percent.rounded()))%"
+                    let below = dot.y > plot.maxY - 14
+                    let right = dot.x < plot.midX
+                    self.text(label, at: NSPoint(x: right ? dot.x + 7 : dot.x - 7, y: below ? dot.y - 15 : dot.y + 5), align: right ? .left : .right, color: .secondaryLabelColor, weight: .semibold)
+                }
             }
         }
-
+        
         if self.showsFocus && self.window?.firstResponder === self {
             NSColor.keyboardFocusIndicatorColor.setStroke()
             let ring = NSBezierPath(ovalIn: self.focusRect(self.focused))

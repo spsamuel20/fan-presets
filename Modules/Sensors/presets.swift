@@ -145,11 +145,11 @@ public enum FanPresets {
     public static func moveCurve(_ curve: FanCurve, start: Double) -> FanCurve {
         FanCurve(start: Swift.min(start, curve.max - 1), max: curve.max)
     }
-
+    
     public static func moveCurve(_ curve: FanCurve, max: Double) -> FanCurve {
         FanCurve(start: curve.start, max: Swift.max(max, curve.start + 1))
     }
-
+    
     // The active percent preset, when an edit changed it, so the fans follow the edit.
     // Curves re-target on every reading and Automático sends nothing, so neither needs it.
     public static func reapply(active: String?, old: [FanPreset], new: [FanPreset]) -> FanPreset? {
@@ -158,7 +158,7 @@ public enum FanPresets {
               old.first(where: { $0.name == active }) != preset else { return nil }
         return preset
     }
-
+    
     public static func remove(_ name: String, from presets: [FanPreset]) -> [FanPreset] {
         guard name != automaticName else { return presets }
         return presets.filter { $0.name != name }

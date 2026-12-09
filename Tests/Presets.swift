@@ -180,7 +180,7 @@ final class PresetsTests: XCTestCase {
         let edited = FanPresets.setPercent(60, of: "Medio", in: FanPresets.defaults)
         XCTAssertEqual(FanPresets.reapply(active: "Medio", old: FanPresets.defaults, new: edited)?.percent, 60)
     }
-
+    
     func testReapplyIgnoresOtherPresetsAutomaticCurvesAndNoChange() {
         let edited = FanPresets.setPercent(60, of: "Alto", in: FanPresets.defaults)
         XCTAssertNil(FanPresets.reapply(active: "Medio", old: FanPresets.defaults, new: edited))
@@ -190,7 +190,7 @@ final class PresetsTests: XCTestCase {
         let curve = FanPresets.setCurve(FanCurve(start: 50, max: 80), of: "Curva", in: FanPresets.defaults)
         XCTAssertNil(FanPresets.reapply(active: "Curva", old: FanPresets.defaults, new: curve))
     }
-
+    
     func testCurveStartStaysBelowMax() {
         let curve = FanCurve(start: 55, max: 85)
         XCTAssertEqual(FanPresets.moveCurve(curve, start: 70), FanCurve(start: 70, max: 85))
@@ -198,7 +198,7 @@ final class PresetsTests: XCTestCase {
         XCTAssertEqual(FanPresets.moveCurve(curve, max: 70), FanCurve(start: 55, max: 70))
         XCTAssertEqual(FanPresets.moveCurve(curve, max: 40), FanCurve(start: 55, max: 56))
     }
-
+    
     func testHottestIgnoresFailedReads() {
         XCTAssertEqual(FanPresets.hottest([0, 61, -1, 58]), 61)
         XCTAssertNil(FanPresets.hottest([0, -3]))

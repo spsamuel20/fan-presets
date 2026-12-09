@@ -270,9 +270,9 @@ internal class Settings: NSStackView, Settings_v {
         let value = sender.doubleValue.rounded()
         let curve = sender.tag == 0 ? FanPresets.moveCurve(current, start: value) : FanPresets.moveCurve(current, max: value)
         let shown = sender.tag == 0 ? curve.start : curve.max
+        sender.doubleValue = shown
         self.sliderLabel(sender)?.stringValue = "\(Int(shown)) °C"
         guard self.sliderReleased else { return }
-        sender.doubleValue = shown
         self.savePresets(FanPresets.setCurve(curve, of: self.editingPreset, in: self.presets), rebuild: false)
     }
     

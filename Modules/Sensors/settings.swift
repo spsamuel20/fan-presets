@@ -374,140 +374,227 @@ internal class Settings: NSStackView, Settings_v {
     }
 }
 
-// Presets in menu order. Click a row to edit it; drag the handle on the right (or Option + arrow
-// keys) to reorder. Automático is not listed: it is always first.
-private class PresetOrderList: NSView, NSTableViewDataSource, NSTableViewDelegate {
+// Presets in menu order. Click a row to edit it; drag any row (or Option + up/down arrow) to
+// reorder: the row follows the pointer inside the box and the others slide out of its way.
+// Automático is not listed: it is always first.
+private class PresetOrderList: NSView {
     var onSelect: ((String) -> Void)?
     var onMove: ((Int, Int) -> Void)?
     
     private var names: [String]
-    private var selected: String = ""
-    private let table = OrderTable()
-    private static let type = NSPasteboard.PasteboardType("eu.exelban.Stats.fan-preset-row")
-    private static let rowHeight: CGFloat = 26
+    private var selected: String
+    private var rows: [PresetOrderRow] = [] // in display order
+    private static let rowHeight: CGFloat = 28
+    private static let padding: CGFloat = 4
+    
+    // Drag state: the row under the pointer, where it was grabbed, and its slot right now.
+    private var pressed: Int? = nil
+    private var grab: CGFloat = 0
+    private var start: NSPoint = .zero
+    private var dragging: Bool = false
+    private var slot: Int = 0
+    
+    override var isFlipped: Bool { true }
+    override var acceptsFirstResponder: Bool { true }
     
     init(names: [String], selected: String) {
         self.names = names
-        super.init(frame: .zero)
-        
-        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("name"))
-        self.table.addTableColumn(column)
-        self.table.headerView = nil
-        self.table.rowHeight = Self.rowHeight
-        self.table.intercellSpacing = NSSize(width: 0, height: 0)
-        self.table.style = .inset
-        self.table.backgroundColor = .clear
-        self.table.dataSource = self
-        self.table.delegate = self
-        self.table.registerForDraggedTypes([Self.type])
-        self.table.draggingDestinationFeedbackStyle = .gap
-        self.table.setAccessibilityLabel("Orden de los presets. Opción y flechas para mover el elegido.")
-        self.table.onOptionArrow = { [weak self] delta in self?.moveSelected(by: delta) }
-        // The starting selection is not a user choice: reporting it would rebuild the editor,
-        // which builds a new list that selects again, endlessly (see tableViewSelectionDidChange).
         self.selected = selected
-        if let index = names.firstIndex(of: selected) {
-            self.table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
-        }
-        
-        self.table.translatesAutoresizingMaskIntoConstraints = false
-        self.addSubview(self.table)
-        NSLayoutConstraint.activate([
-            self.table.leadingAnchor.constraint(equalTo: self.leadingAnchor),
-            self.table.trailingAnchor.constraint(equalTo: self.trailingAnchor),
-            self.table.topAnchor.constraint(equalTo: self.topAnchor),
-            self.table.bottomAnchor.constraint(equalTo: self.bottomAnchor),
-            self.heightAnchor.constraint(equalToConstant: CGFloat(names.count) * Self.rowHeight + 8)
-        ])
+        super.init(frame: .zero)
+        self.rows = names.map { PresetOrderRow(name: $0) }
+        self.rows.forEach { self.addSubview($0) }
+        self.heightAnchor.constraint(equalToConstant: CGFloat(names.count) * Self.rowHeight + Self.padding * 2).isActive = true
+        self.setAccessibilityElement(true)
+        self.setAccessibilityRole(.list)
+        self.setAccessibilityLabel("Orden de los presets. Flechas para elegir, Opción y flechas para mover.")
+        self.refresh()
     }
     
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
-    func numberOfRows(in tableView: NSTableView) -> Int { self.names.count }
-    
-    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        let name = NSTextField(labelWithString: self.names[row])
-        name.font = NSFont.systemFont(ofSize: 13)
-        name.lineBreakMode = .byTruncatingTail
-        let handle = NSImageView(image: NSImage(systemSymbolName: "line.3.horizontal", accessibilityDescription: "Arrastrar para reordenar") ?? NSImage())
-        handle.contentTintColor = .tertiaryLabelColor
-        handle.toolTip = "Arrastra para reordenar"
-        let cell = NSTableCellView()
-        [name, handle].forEach {
-            $0.translatesAutoresizingMaskIntoConstraints = false
-            cell.addSubview($0)
-        }
-        name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        NSLayoutConstraint.activate([
-            name.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 6),
-            name.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
-            handle.leadingAnchor.constraint(greaterThanOrEqualTo: name.trailingAnchor, constant: 8),
-            handle.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -6),
-            handle.centerYAnchor.constraint(equalTo: cell.centerYAnchor)
-        ])
-        cell.textField = name
-        return cell
+    private func frame(for slot: Int) -> NSRect {
+        NSRect(x: 0, y: Self.padding + CGFloat(slot) * Self.rowHeight, width: self.bounds.width, height: Self.rowHeight)
     }
     
-    func tableViewSelectionDidChange(_ notification: Notification) {
-        guard self.names.indices.contains(self.table.selectedRow) else { return }
-        let name = self.names[self.table.selectedRow]
+    override func layout() {
+        super.layout()
+        guard !self.dragging else { return }
+        self.rows.enumerated().forEach { $1.frame = self.frame(for: $0) }
+    }
+    
+    private func refresh() {
+        self.rows.forEach { $0.isSelected = $0.name == self.selected }
+        self.setAccessibilityValue(self.selected)
+    }
+    
+    private func index(at point: NSPoint) -> Int? {
+        let i = Int(floor((point.y - Self.padding) / Self.rowHeight))
+        return self.rows.indices.contains(i) ? i : nil
+    }
+    
+    // MARK: - Mouse
+    
+    override func mouseDown(with event: NSEvent) {
+        self.window?.makeFirstResponder(self)
+        let point = self.convert(event.locationInWindow, from: nil)
+        guard let index = self.index(at: point) else { return }
+        self.pressed = index
+        self.start = point
+        self.grab = point.y - self.rows[index].frame.minY
+        self.slot = index
+    }
+    
+    override func mouseDragged(with event: NSEvent) {
+        guard let from = self.pressed else { return }
+        let point = self.convert(event.locationInWindow, from: nil)
+        if !self.dragging {
+            guard abs(point.y - self.start.y) > 3 else { return }
+            self.dragging = true
+            self.rows[from].isLifted = true
+            self.addSubview(self.rows[from], positioned: .above, relativeTo: nil)
+            NSCursor.closedHand.push()
+        }
+        // The row stays inside the box: it never leaves the list or overlaps the edges.
+        let top = self.frame(for: 0).minY
+        let bottom = self.frame(for: self.rows.count - 1).minY
+        let y = Swift.min(bottom, Swift.max(top, point.y - self.grab))
+        self.rows[from].setFrameOrigin(NSPoint(x: 0, y: y))
+        
+        let slot = Swift.min(self.rows.count - 1, Swift.max(0, Int(((y - top) / Self.rowHeight).rounded())))
+        guard slot != self.slot else { return }
+        self.slot = slot
+        // Every other row slides to where it would be with the dragged one at `slot`.
+        var order = Array(self.rows.indices)
+        order.remove(at: from)
+        order.insert(from, at: slot)
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.15
+            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.23, 1, 0.32, 1)
+            for (position, index) in order.enumerated() where index != from {
+                self.rows[index].animator().setFrameOrigin(self.frame(for: position).origin)
+            }
+        }
+    }
+    
+    override func mouseUp(with event: NSEvent) {
+        defer { self.pressed = nil }
+        guard let from = self.pressed else { return }
+        guard self.dragging else {
+            self.choose(self.rows[from].name)
+            return
+        }
+        self.dragging = false
+        NSCursor.pop()
+        let to = self.slot
+        self.rows[from].isLifted = false
+        self.rows.insert(self.rows.remove(at: from), at: to)
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.15
+            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.23, 1, 0.32, 1)
+            self.rows.enumerated().forEach { $1.animator().setFrameOrigin(self.frame(for: $0).origin) }
+        }
+        if to != from {
+            self.commitMove(from: from, to: to)
+        }
+    }
+    
+    private func choose(_ name: String) {
         guard name != self.selected else { return }
         self.selected = name
+        self.refresh()
         // Deferred: the editor is rebuilt, and this list with it.
         DispatchQueue.main.async { [weak self] in self?.onSelect?(name) }
     }
     
-    func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
-        let item = NSPasteboardItem()
-        item.setString(String(row), forType: Self.type)
-        return item
-    }
-    
-    func tableView(_ tableView: NSTableView, validateDrop info: NSDraggingInfo, proposedRow row: Int, proposedDropOperation dropOperation: NSTableView.DropOperation) -> NSDragOperation {
-        guard info.draggingSource as? NSTableView === self.table else { return [] }
-        if dropOperation == .on {
-            tableView.setDropRow(row, dropOperation: .above)
-        }
-        return .move
-    }
-    
-    func tableView(_ tableView: NSTableView, acceptDrop info: NSDraggingInfo, row: Int, dropOperation: NSTableView.DropOperation) -> Bool {
-        guard let string = info.draggingPasteboard.pasteboardItems?.first?.string(forType: Self.type),
-              let from = Int(string) else { return false }
-        // Dropping "above row" counts the dragged row too: one less when it moves down.
-        let to = row > from ? row - 1 : row
-        guard to != from else { return false }
-        self.move(from: from, to: to)
-        return true
-    }
-    
-    private func moveSelected(by delta: Int) {
-        let from = self.table.selectedRow
-        let to = from + delta
-        guard self.names.indices.contains(from), self.names.indices.contains(to) else { return }
-        self.move(from: from, to: to)
-    }
-    
-    // Moves the row in place (animated, selection kept) and only then saves.
-    private func move(from: Int, to: Int) {
+    private func commitMove(from: Int, to: Int) {
         self.names.insert(self.names.remove(at: from), at: to)
-        self.table.moveRow(at: from, to: to)
         self.onMove?(from, to)
+    }
+    
+    // MARK: - Keyboard
+    
+    override func keyDown(with event: NSEvent) {
+        guard event.keyCode == 125 || event.keyCode == 126,
+              let current = self.names.firstIndex(of: self.selected) else {
+            super.keyDown(with: event)
+            return
+        }
+        let target = current + (event.keyCode == 125 ? 1 : -1)
+        guard self.names.indices.contains(target) else { return }
+        if event.modifierFlags.contains(.option) {
+            self.rows.insert(self.rows.remove(at: current), at: target)
+            self.rows.enumerated().forEach { $1.frame = self.frame(for: $0) }
+            self.commitMove(from: current, to: target)
+        } else {
+            self.choose(self.names[target])
+        }
     }
 }
 
-// Table that hands Option + up/down arrow to the list, to reorder without a mouse.
-private class OrderTable: NSTableView {
-    var onOptionArrow: ((Int) -> Void)?
+// One row: name on the left, drag handle on the right; accent fill when selected, lifted while dragged.
+private class PresetOrderRow: NSView {
+    let name: String
+    private let label: NSTextField
+    private let handle: NSImageView
     
-    override func keyDown(with event: NSEvent) {
-        if event.modifierFlags.contains(.option), event.keyCode == 125 || event.keyCode == 126 {
-            self.onOptionArrow?(event.keyCode == 125 ? 1 : -1)
-            return
+    var isSelected: Bool = false { didSet { self.restyle() } }
+    var isLifted: Bool = false { didSet { self.restyle() } }
+    
+    init(name: String) {
+        self.name = name
+        self.label = NSTextField(labelWithString: name)
+        self.handle = NSImageView(image: NSImage(systemSymbolName: "line.3.horizontal", accessibilityDescription: nil) ?? NSImage())
+        super.init(frame: .zero)
+        self.wantsLayer = true
+        self.layer?.cornerRadius = 6
+        self.label.font = NSFont.systemFont(ofSize: 13)
+        self.label.lineBreakMode = .byTruncatingTail
+        self.handle.toolTip = "Arrastra para reordenar"
+        [self.label, self.handle].forEach {
+            $0.translatesAutoresizingMaskIntoConstraints = false
+            self.addSubview($0)
         }
-        super.keyDown(with: event)
+        self.label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        NSLayoutConstraint.activate([
+            self.label.leadingAnchor.constraint(equalTo: self.leadingAnchor, constant: 10),
+            self.label.centerYAnchor.constraint(equalTo: self.centerYAnchor),
+            self.handle.leadingAnchor.constraint(greaterThanOrEqualTo: self.label.trailingAnchor, constant: 8),
+            self.handle.trailingAnchor.constraint(equalTo: self.trailingAnchor, constant: -10),
+            self.handle.centerYAnchor.constraint(equalTo: self.centerYAnchor)
+        ])
+        self.setAccessibilityElement(true)
+        self.setAccessibilityRole(.staticText)
+        self.setAccessibilityLabel(name)
+        self.restyle()
+    }
+    
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+    
+    override func resetCursorRects() {
+        self.addCursorRect(self.bounds, cursor: .openHand)
+    }
+    
+    // A click lands on the list, which handles selection and dragging for every row.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        self.restyle()
+    }
+    
+    private func restyle() {
+        let fill: NSColor = self.isSelected ? .controlAccentColor : (self.isLifted ? .controlBackgroundColor : .clear)
+        self.effectiveAppearance.performAsCurrentDrawingAppearance {
+            self.layer?.backgroundColor = fill.cgColor
+        }
+        self.label.textColor = self.isSelected ? .white : .labelColor
+        self.handle.contentTintColor = self.isSelected ? .white : .tertiaryLabelColor
+        self.layer?.shadowOpacity = self.isLifted ? 0.18 : 0
+        self.layer?.shadowRadius = 6
+        self.layer?.shadowOffset = NSSize(width: 0, height: -2)
     }
 }

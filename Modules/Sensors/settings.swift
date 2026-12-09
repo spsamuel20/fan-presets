@@ -380,6 +380,7 @@ private class PresetOrderList: NSView, NSTableViewDataSource, NSTableViewDelegat
     var onMove: ((Int, Int) -> Void)?
     
     private let names: [String]
+    private var selected: String = ""
     private let table = OrderTable()
     private static let type = NSPasteboard.PasteboardType("eu.exelban.Stats.fan-preset-row")
     private static let rowHeight: CGFloat = 26
@@ -401,6 +402,9 @@ private class PresetOrderList: NSView, NSTableViewDataSource, NSTableViewDelegat
         self.table.draggingDestinationFeedbackStyle = .gap
         self.table.setAccessibilityLabel("Orden de los presets. Opción y flechas para mover el elegido.")
         self.table.onOptionArrow = { [weak self] delta in self?.moveSelected(by: delta) }
+        // The starting selection is not a user choice: reporting it would rebuild the editor,
+        // which builds a new list that selects again, endlessly (see tableViewSelectionDidChange).
+        self.selected = selected
         if let index = names.firstIndex(of: selected) {
             self.table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
         }
@@ -448,8 +452,10 @@ private class PresetOrderList: NSView, NSTableViewDataSource, NSTableViewDelegat
     
     func tableViewSelectionDidChange(_ notification: Notification) {
         guard self.names.indices.contains(self.table.selectedRow) else { return }
-        // Deferred: the editor is rebuilt, and this list with it.
         let name = self.names[self.table.selectedRow]
+        guard name != self.selected else { return }
+        self.selected = name
+        // Deferred: the editor is rebuilt, and this list with it.
         DispatchQueue.main.async { [weak self] in self?.onSelect?(name) }
     }
     

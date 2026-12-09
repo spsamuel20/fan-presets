@@ -52,7 +52,8 @@ internal class Settings: NSStackView, Settings_v {
         self.unknownSensorsState = Store.shared.bool(key: "\(self.title)_unknown", defaultValue: self.unknownSensorsState)
         self.fanValueState = FanValue(rawValue: Store.shared.string(key: "\(self.title)_fanValue", defaultValue: self.fanValueState.rawValue)) ?? .percentage
         self.selectedSensor = Store.shared.string(key: "\(self.title)_sensor", defaultValue: self.selectedSensor)
-        
+        NotificationCenter.default.addObserver(self, selector: #selector(self.presetsChangedElsewhere(_:)), name: .fanPresetsChanged, object: nil)
+
         self.addArrangedSubview(PreferencesSection([
             PreferencesRow(localizedString("Update interval"), component: selectView(
                 action: #selector(self.changeUpdateInterval),
@@ -245,7 +246,7 @@ internal class Settings: NSStackView, Settings_v {
     }
     
     private func curveSlider(_ value: Double, tag: Int) -> NSView {
-        let slider = NSSlider(value: value, minValue: 30, maxValue: 95, target: self, action: #selector(self.changeCurve))
+        let slider = NSSlider(value: value, minValue: FanPresets.chartRange.lowerBound, maxValue: FanPresets.chartRange.upperBound, target: self, action: #selector(self.changeCurve))
         slider.tag = tag
         slider.isContinuous = true
         slider.widthAnchor.constraint(equalToConstant: 130).isActive = true
@@ -282,10 +283,17 @@ internal class Settings: NSStackView, Settings_v {
             Store.shared.set(key: "fan_presets", value: data)
         }
         let info = renamed.map { ["from": $0.from, "to": $0.to] }
-        NotificationCenter.default.post(name: .fanPresetsChanged, object: nil, userInfo: info)
+        NotificationCenter.default.post(name: .fanPresetsChanged, object: self, userInfo: info)
         if rebuild {
             self.presetsEditor()
         }
+    }
+    
+    // The curve chart in the popup also edits presets: reload so this editor does not save stale ones.
+    @objc private func presetsChangedElsewhere(_ notification: Notification) {
+        guard (notification.object as AnyObject?) !== self else { return }
+        self.presets = FanPresets.decode(Store.shared.data(key: "fan_presets"))
+        self.presetsEditor()
     }
     
     @objc private func selectEditingPreset(_ sender: NSPopUpButton) {

@@ -99,7 +99,7 @@ public class Sensors: Module {
         let fans = sensors.compactMap({ $0 as? Fan }).filter({ !$0.isComputed })
         let manual = fans.contains(where: { !($0.customMode?.isAutomatic ?? true) })
         let temperatures = sensors.filter({ $0.type == .temperature && ($0.group == .CPU || $0.group == .GPU) }).map({ $0.value })
-        let limit = Double(Store.shared.int(key: "fan_guard_limit", defaultValue: 90))
+        let limit = Double(FanPresets.guardLimit(Store.shared.int(key: "fan_guard_limit", defaultValue: 90)))
         
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
@@ -191,7 +191,8 @@ public class Sensors: Module {
                 }
             case let widget as StackWidget:
                 var list: [Stack_t] = []
-                
+                var tips: [String] = []
+
                 value.sensors.forEach { (s: Sensor_p) in
                     if s.state {
                         var value = s.formattedMiniValue
@@ -200,11 +201,20 @@ public class Sensors: Module {
                                 value = "\(f.percentage)%"
                             }
                         }
+                        // Two stacked temperatures look alike: say which chip each one is.
+                        if s.type == .temperature && (s.group == .CPU || s.group == .GPU) {
+                            value = "\(s.group == .CPU ? "CPU" : "GPU") \(value)"
+                        }
                         list.append(Stack_t(key: s.key, value: value))
+                        tips.append("\(s.name): \(s.formattedValue)")
                     }
                 }
-                
+
                 widget.setValues(list)
+                let tip = tips.joined(separator: "\n")
+                DispatchQueue.main.async {
+                    if widget.toolTip != tip { widget.toolTip = tip }
+                }
             case let widget as BarChart:
                 var flatList: [[ColorValue]] = []
                 value.sensors.filter{ $0 is Fan }.forEach { (s: Sensor_p) in

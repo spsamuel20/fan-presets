@@ -35,11 +35,14 @@ internal class Popup: PopupWrapper {
     }
     
     private var presets: [FanPreset] = FanPresets.defaults
-    private var activePreset: String? = nil // nil = "Personalizado"
+    private var activePreset: String? = nil // nil = the state in `indicator`
+    private var indicator: PresetIndicator = .manual
     private var presetButton: NSPopUpButton? = nil
     private var presetLabel: NSTextField? = nil
     private var presetStatusReset: DispatchWorkItem? = nil
     private var presetReapply: DispatchWorkItem? = nil
+    private var curveButton: NSView? = nil
+    private var curvePopover: NSPopover? = nil
     private var lastHottest: Double? = nil
     private var curvePercent: Int? = nil // last percent sent by a curve preset
     private var fanViews: [FanView] { self.list.values.compactMap { $0 as? FanView } }
@@ -117,6 +120,13 @@ internal class Popup: PopupWrapper {
                 }
             )
             separator.widthAnchor.constraint(equalToConstant: Constants.Popup.width).isActive = true
+            if fans.contains(where: { !$0.isComputed }) {
+                let curveButton = PopupButton(toolTip: "Curva y protección", icon: "chart.xyaxis.line") { [weak self] in
+                    self?.toggleCurveEditor()
+                }
+                separator.insertArrangedSubview(curveButton, at: 0)
+                self.curveButton = curveButton
+            }
             self.addArrangedSubview(separator)
             
             if fans.contains(where: { !$0.isComputed }) {
@@ -293,6 +303,11 @@ internal class Popup: PopupWrapper {
            self.activePreset == from {
             self.activePreset = to
         }
+        // A new curve for the active preset is followed on the next reading, without hysteresis.
+        if let name = self.activePreset,
+           old.first(where: { $0.name == name })?.curve != self.presets.first(where: { $0.name == name })?.curve {
+            self.curvePercent = nil
+        }
         var deleted = false
         if let name = self.activePreset, !self.presets.contains(where: { $0.name == name }) {
             self.activePreset = nil
@@ -301,8 +316,6 @@ internal class Popup: PopupWrapper {
         if let button = self.presetButton {
             button.removeAllItems()
             self.presets.forEach { button.addItem(withTitle: $0.name) }
-            button.addItem(withTitle: "Personalizado")
-            button.lastItem?.isEnabled = false
             self.showActivePreset()
         }
         guard notification != nil, notification?.userInfo?["from"] == nil else { return }
@@ -330,20 +343,29 @@ internal class Popup: PopupWrapper {
         DispatchQueue.main.asyncAfter(deadline: .now() + (error == nil ? 40 : 6), execute: reset)
     }
     
+    // With no preset active, the menu shows the state the fans are in ("Manual" or
+    // "Protección térmica") as one more item, only while it lasts; choosing it does nothing.
     private func showActivePreset() {
         guard let button = self.presetButton else { return }
+        while button.numberOfItems > self.presets.count {
+            button.removeItem(at: button.numberOfItems - 1)
+        }
         if let name = self.activePreset, let index = self.presets.firstIndex(where: { $0.name == name }) {
             button.selectItem(at: index)
             button.toolTip = nil
         } else {
+            button.addItem(withTitle: self.indicator.title)
             button.selectItem(at: button.numberOfItems - 1)
-            button.toolTip = "Personalizado es un indicador, no se elige: ningún preset está activo (moviste un ventilador a mano o el último preset no se aplicó)."
+            button.toolTip = self.indicator.tip
         }
     }
     
     // Curve presets: re-target the fans on every reading, with hysteresis.
     private func followCurve(_ values: [Sensor_p]) {
         self.lastHottest = FanPresets.hottest(values.filter({ $0.type == .temperature && ($0.group == .CPU || $0.group == .GPU) }).map({ $0.value }))
+        if let editor = self.curvePopover?.contentViewController as? CurveEditorController, self.curvePopover?.isShown == true {
+            editor.chart.hottest = self.lastHottest
+        }
         guard let name = self.activePreset, let curve = self.presets.first(where: { $0.name == name })?.curve,
               let hottest = self.lastHottest else { return }
         let percent = FanPresets.curvePercent(curve, temperature: hottest)
@@ -363,9 +385,40 @@ internal class Popup: PopupWrapper {
         }
     }
     
+    // Curve chart: edits the active curve preset (else the first one with a curve) and the guard limit.
+    private func toggleCurveEditor() {
+        if let popover = self.curvePopover, popover.isShown {
+            popover.close()
+            return
+        }
+        guard let button = self.curveButton else { return }
+        let active = self.presets.first(where: { $0.name == self.activePreset && $0.curve != nil })
+        let preset = active ?? self.presets.first(where: { $0.curve != nil })
+        let limit = FanPresets.guardLimit(Store.shared.int(key: "fan_guard_limit", defaultValue: 90))
+        let controller = CurveEditorController(presetName: preset?.name, curve: preset?.curve, limit: limit, hottest: self.lastHottest)
+        controller.chart.onChange = { [weak self] curve, limit in
+            self?.saveCurve(preset?.name, curve: curve, limit: limit)
+        }
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.contentViewController = controller
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minX)
+        self.curvePopover = popover
+    }
+    
+    private func saveCurve(_ name: String?, curve: FanCurve?, limit: Int) {
+        Store.shared.set(key: "fan_guard_limit", value: FanPresets.guardLimit(limit))
+        guard let name, let curve else { return }
+        if let data = FanPresets.encode(FanPresets.setCurve(curve, of: name, in: self.presets)) {
+            Store.shared.set(key: "fan_presets", value: data)
+        }
+        NotificationCenter.default.post(name: .fanPresetsChanged, object: self)
+    }
+    
     // Hand changes leave no preset active, except when every fan is back to automatic.
     @objc private func manualFanControl() {
         self.showPresetStatus(nil)
+        self.indicator = .manual
         self.curvePercent = nil
         let views = self.fanViews
         self.activePreset = !views.isEmpty && views.allSatisfy({ $0.fan.mode.isAutomatic }) ? FanPresets.automaticName : nil
@@ -441,6 +494,9 @@ internal class Popup: PopupWrapper {
         self.showPresetStatus(nil)
         self.curvePercent = nil
         self.activePreset = action == .automatic ? FanPresets.automaticName : nil
+        if action == .maximum {
+            self.indicator = .protection
+        }
         guard !views.isEmpty else { return false }
         views.forEach { view in
             view.applyPreset(rpm: action == .maximum ? Int(view.fan.maxSpeed) : nil) { _ in }
@@ -1528,5 +1584,24 @@ private class ModeSwitch: NSStackView {
         self.manualBtn.layer?.backgroundColor = self.selectedColor
         
         self.manualCallback?()
+    }
+}
+
+// What the preset menu shows when no preset is active.
+private enum PresetIndicator {
+    case manual, protection
+    
+    var title: String {
+        self == .manual ? "Manual" : "Protección térmica"
+    }
+    
+    var tip: String {
+        switch self {
+        case .manual:
+            return "Moviste un ventilador a mano (o el último preset no se aplicó). Elige un preset para volver a uno."
+        case .protection:
+            let limit = FanPresets.guardLimit(Store.shared.int(key: "fan_guard_limit", defaultValue: 90))
+            return "CPU o GPU llegó a \(limit) °C: ventiladores al máximo hasta que elijas otro preset."
+        }
     }
 }

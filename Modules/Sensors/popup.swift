@@ -263,6 +263,11 @@ internal class Popup: PopupWrapper {
         
         let label: NSTextField = TextView()
         label.stringValue = "Preset"
+        // Fixed width: the status texts must not push the pop-up button sideways.
+        let width = ["Preset", "Aplicando…", "No se aplicó"].map {
+            NSAttributedString(string: $0, attributes: [.font: label.font ?? NSFont.systemFont(ofSize: 12)]).size().width
+        }.max() ?? 0
+        label.widthAnchor.constraint(equalToConstant: ceil(width) + 4).isActive = true
         
         let button = NSPopUpButton(frame: .zero, pullsDown: false)
         button.autoenablesItems = false
@@ -360,6 +365,7 @@ internal class Popup: PopupWrapper {
     
     // Hand changes leave no preset active, except when every fan is back to automatic.
     @objc private func manualFanControl() {
+        self.showPresetStatus(nil)
         self.curvePercent = nil
         let views = self.fanViews
         self.activePreset = !views.isEmpty && views.allSatisfy({ $0.fan.mode.isAutomatic }) ? FanPresets.automaticName : nil
@@ -379,8 +385,17 @@ internal class Popup: PopupWrapper {
             return
         }
         
-        self.showPresetStatus("Aplicando…")
+        // "Aplicando…" only when the helper is slow (the first unlock takes seconds); a quick
+        // change finishes before it shows, so the label does not flash.
+        // The notification clears the preset and the status (it also comes from hand changes);
+        // keep the chosen one on screen while the helper works, so the menu does not flash.
         NotificationCenter.default.post(name: .fanManualControl, object: nil)
+        self.activePreset = preset.name
+        self.curvePercent = preset.curve.map { FanPresets.curvePercent($0, temperature: self.lastHottest ?? 0) }
+        self.showActivePreset()
+        let slow = DispatchWorkItem { [weak self] in self?.showPresetStatus("Aplicando…") }
+        self.presetStatusReset = slow
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: slow)
         
         let group = DispatchGroup()
         var success = true
@@ -401,9 +416,9 @@ internal class Popup: PopupWrapper {
         
         group.notify(queue: .main) { [weak self] in
             guard let self else { return }
+            // A later choice already replaced this one: its own result decides what is shown.
+            guard self.activePreset == preset.name else { return }
             if success {
-                self.activePreset = preset.name
-                self.curvePercent = preset.curve.map { FanPresets.curvePercent($0, temperature: self.lastHottest ?? 0) }
                 if preset.isAutomatic {
                     NotificationCenter.default.post(name: .checkFanModes, object: nil)
                 }
@@ -423,6 +438,7 @@ internal class Popup: PopupWrapper {
         guard action != .none else { return false }
         // Forget the preset even when the fans are hidden, so a rebuild cannot hand
         // control back to a curve over the guard.
+        self.showPresetStatus(nil)
         self.curvePercent = nil
         self.activePreset = action == .automatic ? FanPresets.automaticName : nil
         guard !views.isEmpty else { return false }
@@ -978,7 +994,11 @@ internal class FanView: NSStackView {
             self.fan.customSpeed = rpm
         }
         self.modeButtons?.show(mode)
-        self.toggleControlView(mode == .forced)
+        // Only when the slider row really appears or goes: re-adding it resizes the popup
+        // on every preset change, which made the rows jump.
+        if (self.controlView?.superview != nil) != (mode == .forced) {
+            self.toggleControlView(mode == .forced)
+        }
         self.debouncer?.cancel()
         if let rpm {
             self.slider?.doubleValue = Double(rpm)

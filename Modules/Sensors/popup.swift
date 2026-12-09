@@ -381,7 +381,12 @@ internal class Popup: PopupWrapper {
         
         self.showPresetStatus("Aplicando…")
         NotificationCenter.default.post(name: .fanManualControl, object: nil)
-        
+        // The notification above clears the preset (it also comes from hand changes); keep the
+        // chosen one on screen while the helper works, so the menu does not flash "Personalizado".
+        self.activePreset = preset.name
+        self.curvePercent = preset.curve.map { FanPresets.curvePercent($0, temperature: self.lastHottest ?? 0) }
+        self.showActivePreset()
+
         let group = DispatchGroup()
         var success = true
         self.fanViews.filter({ $0.fan.maxSpeed != $0.fan.minSpeed }).forEach { view in
@@ -401,9 +406,9 @@ internal class Popup: PopupWrapper {
         
         group.notify(queue: .main) { [weak self] in
             guard let self else { return }
+            // A later choice already replaced this one: its own result decides what is shown.
+            guard self.activePreset == preset.name else { return }
             if success {
-                self.activePreset = preset.name
-                self.curvePercent = preset.curve.map { FanPresets.curvePercent($0, temperature: self.lastHottest ?? 0) }
                 if preset.isAutomatic {
                     NotificationCenter.default.post(name: .checkFanModes, object: nil)
                 }

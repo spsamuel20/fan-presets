@@ -26,6 +26,7 @@ elegibles desde el popup de la barra de menu, con salvaguarda termica (sube al m
 - H11 (2026-12-09): al reconstruir el popup (activar o quitar un sensor en ajustes) se borraba el preset activo y la Curva dejaba de seguir la temperatura. Ahora se conserva. "Personalizado" es un indicador (no se elige) y lleva tooltip.
 - H12 (2026-12-09): editar el preset activo en ajustes no cambiaba los ventiladores hasta volver a elegirlo. Ahora se re-aplica al soltar el slider (FanPresets.reapply); renombrarlo lo mantiene activo.
 - H13-H15 (2026-12-09): el editor redibujaba toda la seccion en cada cambio y el % no se movia al arrastrar; elegir un preset no avisaba mientras el helper desbloqueaba (3 s o mas) y los errores salian en ventana modal; la Curva aceptaba minimo por encima del maximo. Ahora: sliders en vivo que guardan al soltar sin redibujar, "Aplicando..." y error en linea en la fila del preset, y FanPresets.moveCurve deja 1 C entre minimo y maximo.
+- H16 (2026-12-09): al cambiar de preset el menu mostraba "Personalizado" medio segundo (visto en una grabacion de Sam): apply publica fanManualControl, que borra el preset activo hasta que responde el helper. Ahora el preset elegido queda visible mientras se aplica y solo el resultado de la ultima eleccion cambia lo que se ve.
 - H3: Stats ya maneja willTerminate en Modules/Sensors/main.swift: punto de enganche para el fail-safe de salida.
 
 ## Task List (detalle en tasks/todo.md)

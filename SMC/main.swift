@@ -107,7 +107,7 @@ func main() {
         
         if let index = args.firstIndex(where: { $0 == "-v" }), args.indices.contains(index+1), let value = Int(args[index+1]) {
             if !SMC.shared.setFanSpeed(id, speed: value) {
-                FileHandle.standardError.write("[ERROR]: fan \(id) speed not set\n".data(using: .utf8)!)
+                FileHandle.standardError.write(Data("[ERROR]: fan \(id) speed not set\n".utf8))
             }
             help = false
         }
@@ -115,7 +115,7 @@ func main() {
         if let index = args.firstIndex(where: { $0 == "-m" }), args.indices.contains(index+1),
            let raw = Int(args[index+1]), let mode = FanMode.init(rawValue: raw) {
             if !SMC.shared.setFanMode(id, mode: mode) {
-                FileHandle.standardError.write("[ERROR]: fan \(id) mode not set\n".data(using: .utf8)!)
+                FileHandle.standardError.write(Data("[ERROR]: fan \(id) mode not set\n".utf8))
             }
             help = false
         }

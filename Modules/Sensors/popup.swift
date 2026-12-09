@@ -400,7 +400,7 @@ internal class Popup: PopupWrapper {
         guard let button = self.curveButton else { return }
         let active = self.presets.first(where: { $0.name == self.activePreset && $0.curve != nil })
         let preset = active ?? self.presets.first(where: { $0.curve != nil })
-        let limit = FanPresets.guardLimit(Store.shared.int(key: "fan_guard_limit", defaultValue: 90))
+        let limit = FanPresets.guardLimit(Store.shared.int(key: "fan_guard_limit", defaultValue: FanPresets.defaultGuardLimit))
         let controller = CurveEditorController(presetName: preset?.name, curve: preset?.curve, limit: limit, hottest: self.lastHottest)
         controller.chart.curveActive = preset != nil && preset?.name == self.activePreset
         controller.chart.onChange = { [weak self] curve, limit in
@@ -1612,7 +1612,7 @@ private enum PresetIndicator {
         case .manual:
             return "Moviste un ventilador a mano (o el último preset no se aplicó). Elige un preset para volver a uno."
         case .protection:
-            let limit = FanPresets.guardLimit(Store.shared.int(key: "fan_guard_limit", defaultValue: 90))
+            let limit = FanPresets.guardLimit(Store.shared.int(key: "fan_guard_limit", defaultValue: FanPresets.defaultGuardLimit))
             return "CPU o GPU llegó a \(limit) °C: ventiladores al máximo hasta que elijas otro preset."
         }
     }

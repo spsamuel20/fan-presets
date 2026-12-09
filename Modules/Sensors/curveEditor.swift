@@ -302,8 +302,8 @@ internal class CurveEditorController: NSViewController {
         title.font = NSFont.systemFont(ofSize: 12, weight: .semibold)
         
         let hint = NSTextField(wrappingLabelWithString: self.presetName == nil
-            ? "No hay preset con curva. Arrastra la línea roja para el tope (75–95 °C)."
-            : "Arrastra los puntos para la curva y la línea roja para el tope (75–95 °C).")
+            ? "No hay preset con curva. Arrastra la línea roja para el tope (75–100 °C)."
+            : "Arrastra los puntos para la curva y la línea roja para el tope (75–100 °C).")
         hint.font = NSFont.systemFont(ofSize: 10)
         hint.textColor = .secondaryLabelColor
         hint.preferredMaxLayoutWidth = 300

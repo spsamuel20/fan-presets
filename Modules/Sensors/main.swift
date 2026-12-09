@@ -25,6 +25,7 @@ public class Sensors: Module {
     
     private var selectedSensor: String
     private var guardTripped: Bool = false // main thread only
+    private var overLimitSince: Date? = nil // main thread only: hottest at or over the limit since
     
     public init() {
         self.settingsView = Settings(.sensors)
@@ -99,14 +100,17 @@ public class Sensors: Module {
         let fans = sensors.compactMap({ $0 as? Fan }).filter({ !$0.isComputed })
         let manual = fans.contains(where: { !($0.customMode?.isAutomatic ?? true) })
         let temperatures = sensors.filter({ $0.type == .temperature && ($0.group == .CPU || $0.group == .GPU) }).map({ $0.value })
-        let limit = Double(FanPresets.guardLimit(Store.shared.int(key: "fan_guard_limit", defaultValue: 90)))
+        let limit = Double(FanPresets.guardLimit(Store.shared.int(key: "fan_guard_limit", defaultValue: FanPresets.defaultGuardLimit)))
         
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             if !manual {
                 self.guardTripped = false
             }
-            let action = FanPresets.guardAction(manual: manual, tripped: self.guardTripped, temperatures: temperatures, limit: limit)
+            let now = Date()
+            self.overLimitSince = FanPresets.overLimitSince(self.overLimitSince, temperatures: temperatures, limit: limit, now: now)
+            let held = self.overLimitSince.map { now.timeIntervalSince($0) } ?? 0
+            let action = FanPresets.guardAction(manual: manual, tripped: self.guardTripped, temperatures: temperatures, limit: limit, held: held)
             guard action != .none else { return }
             
             if action == .maximum {

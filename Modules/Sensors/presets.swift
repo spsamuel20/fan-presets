@@ -58,12 +58,21 @@ public enum FanPresets {
     }
     
     // Thermal guard: only acts while some fan is under manual control (preset or slider).
-    // No valid CPU/GPU reading -> back to macOS; hottest >= limit -> maximum, once, until Sam
-    // chooses again (tripped). It cannot be turned off.
-    public static func guardAction(manual: Bool, tripped: Bool, temperatures: [Double], limit: Double) -> FanGuardAction {
+    // No valid CPU/GPU reading -> back to macOS; hottest >= limit for `guardHold` seconds in a
+    // row (`held`) -> maximum, once, until Sam chooses again (tripped). Short spikes do not
+    // count, because Sam prefers silence. It cannot be turned off.
+    public static let guardHold: TimeInterval = 10
+    
+    public static func guardAction(manual: Bool, tripped: Bool, temperatures: [Double], limit: Double, held: TimeInterval) -> FanGuardAction {
         guard manual else { return .none }
         guard let hottest = hottest(temperatures) else { return .automatic }
-        return hottest >= limit && !tripped ? .maximum : .none
+        return hottest >= limit && held >= guardHold && !tripped ? .maximum : .none
+    }
+    
+    // When the hottest reading reached the limit and has stayed there; nil once it drops or is lost.
+    public static func overLimitSince(_ previous: Date?, temperatures: [Double], limit: Double, now: Date) -> Date? {
+        guard let hottest = hottest(temperatures), hottest >= limit else { return nil }
+        return previous ?? now
     }
     
     // Zero or negative values are failed reads, not temperatures.
@@ -142,8 +151,11 @@ public enum FanPresets {
     }
     
     // Thermal guard limit chosen in the curve chart: it can move but never turns the guard off.
+    // Default 100 °C: the M4 Pro runs above 90 °C under load and protects itself near 105 °C.
+    public static let defaultGuardLimit = 100
+    
     public static func guardLimit(_ value: Int) -> Int {
-        Swift.max(75, Swift.min(95, value))
+        Swift.max(75, Swift.min(100, value))
     }
     
     // Curve chart: temperatures from 30 to 100 °C across the width, in whole degrees.

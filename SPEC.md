@@ -16,7 +16,7 @@ Usuario: Sam. Distribucion: ver Open Questions (hay una contradiccion).
 - P0: Preset "Automatico" siempre presente, no se puede borrar (devuelve el control a macOS).
 - P0: Elegir preset desde el popup del widget de Sensores (barra de menu).
 - P0: Editor de presets (nombre + deslizador por ventilador) en los ajustes del modulo Sensores.
-- P0: Salvaguarda termica: si el sensor mas caliente de CPU/GPU llega al limite, todos los ventiladores suben al maximo y se notifica. Vigila cualquier control manual: un preset o el slider manual de Stats ("Personalizado"). Siempre activa; no se puede apagar. El limite vive en Store (clave fan_guard_limit, por defecto 90) sin interfaz; para probar se cambia con `defaults write` y se borra despues, sin tocar codigo.
+- P0: Salvaguarda termica: si el sensor mas caliente de CPU/GPU se mantiene en o sobre el limite 10 s seguidos (los picos cortos no cuentan), todos los ventiladores suben al maximo y se notifica. Vigila cualquier control manual: un preset o el slider manual de Stats ("Manual"). Siempre activa; no se puede apagar. El limite vive en Store (clave fan_guard_limit, por defecto 100 C, entre 75 y 100) y se mueve en la grafica de curva del popup.
 - P0: Fail-safe: al salir la app, al dormir el Mac, o si se pierde la lectura de temperatura con un preset manual activo, volver a Automatico.
 - P0: Spike inicial: el helper SMC se registra y mueve un ventilador en macOS 27.2 (issue exelban/Stats#3716).
 - P1: Si la app muere (crash), el helper vuelve a Automatico al cerrarse la conexion XPC.
@@ -85,7 +85,7 @@ Commits pequenos, mensajes en espanol ASCII. Cambios quirurgicos: solo lo que pi
 
 ## Success Criteria
 - Given el helper aprobado y un preset Medio (50), when Sam lo elige, then cada ventilador va a min + 0.5*(max-min) RPM (+-1 paso) y el popup marca Medio como activo.
-- Given un preset manual o el slider manual activo, when el sensor mas caliente de CPU/GPU llega al limite (por defecto 90 C), then todos los ventiladores suben al maximo en menos de 5 s y sale una notificacion; se queda en maximo hasta que Sam elija otro preset.
+- Given un preset manual o el slider manual activo, when el sensor mas caliente de CPU/GPU se mantiene en o sobre el limite (por defecto 100 C) 10 s seguidos, then todos los ventiladores suben al maximo en menos de 5 s y sale una notificacion; se queda en maximo hasta que Sam elija otro preset. Un pico mas corto no la activa.
 - Given un preset con ventilador 0 al 30 y ventilador 1 al 70 y "Synchronize fan's control" activo, when Sam lo elige, then cada ventilador queda en su propio porcentaje (aplicar un preset no dispara la sincronizacion).
 - Given un preset sin ajuste para un ventilador, when se aplica, then ese ventilador usa el porcentaje base.
 - Given un preset manual activo, when Sam cierra la app o el Mac duerme, then los ventiladores quedan en Automatico.
@@ -100,7 +100,7 @@ Commits pequenos, mensajes en espanol ASCII. Cambios quirurgicos: solo lo que pi
 
 ## Open Questions
 - CONTRADICCION de distribucion: Sam dijo "No es solo para mi" y despues eligio "Es solo para mi". La v1 se construye local y sirve en ambos casos. Responde: Sam. Bloquea: no (bloquea notarizar/publicar).
-- Limite de temperatura por defecto (propuesta: 90 C). Responde: Sam. Bloquea: no.
+- Limite de temperatura por defecto: resuelto, 100 C con 10 s sostenidos (Sam, 2026-12-09: prefiere silencio a rendimiento; el M4 Pro pasa de 90 C en carga y se protege solo cerca de 105 C).
 - Salvaguarda "subir al maximo" elegida por Sam; no vuelve sola al preset (propuesta, evita oscilar). Responde: Sam. Bloquea: no.
 - RESUELTO 2026-11-13: Xcode 27.2 instalado; firma con el Personal Team de Sam (T2UYT4U698), certificado Apple Development.
 - Nombre definitivo de la app (provisional: fan-presets). Responde: Sam. Bloquea: no.

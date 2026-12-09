@@ -21,10 +21,54 @@ public struct FanPreset: Codable, Equatable {
     }
 }
 
-// Two-point line on the hottest CPU/GPU sensor: minimum up to start, 100 % from max.
+// One anchor of a curve: fan percent at a temperature of the hottest CPU/GPU sensor.
+public struct CurvePoint: Codable, Equatable {
+    public var temperature: Double
+    public var percent: Double
+    
+    public init(_ temperature: Double, _ percent: Double) {
+        self.temperature = temperature
+        self.percent = percent
+    }
+}
+
+// Smooth curve through 2 to 6 points, sorted by temperature and never going down
+// (hotter never means slower fans). Flat before the first point and after the last.
 public struct FanCurve: Codable, Equatable {
-    public var start: Double
-    public var max: Double
+    public private(set) var points: [CurvePoint]
+    
+    public init(points: [CurvePoint]) {
+        var sorted: [CurvePoint] = []
+        for point in points.sorted(by: { $0.temperature < $1.temperature }).prefix(FanPresets.maxCurvePoints) {
+            guard sorted.last.map({ point.temperature > $0.temperature }) ?? true else { continue }
+            let floor = sorted.last?.percent ?? 0
+            sorted.append(CurvePoint(point.temperature, Swift.max(floor, Swift.min(100, Swift.max(0, point.percent)))))
+        }
+        self.points = sorted
+    }
+    
+    // Two-point line, as presets saved before the multi-point curve: 0 % up to start, 100 % from max.
+    public init(start: Double, max: Double) {
+        self.init(points: [CurvePoint(Swift.min(start, max - 1), 0), CurvePoint(max, 100)])
+    }
+    
+    private enum CodingKeys: String, CodingKey {
+        case points, start, max
+    }
+    
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        if let points = try container.decodeIfPresent([CurvePoint].self, forKey: .points) {
+            self.init(points: points)
+        } else {
+            self.init(start: try container.decode(Double.self, forKey: .start), max: try container.decode(Double.self, forKey: .max))
+        }
+    }
+    
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(self.points, forKey: .points)
+    }
 }
 
 public enum FanGuardAction: Equatable {
@@ -41,8 +85,15 @@ public enum FanPresets {
         FanPreset(name: "Medio", percent: 50, overrides: [:]),
         FanPreset(name: "Alto", percent: 75, overrides: [:]),
         FanPreset(name: "Máximo", percent: 100, overrides: [:]),
-        FanPreset(name: "Curva", percent: 0, overrides: [:], curve: FanCurve(start: 55, max: 85))
+        FanPreset(name: "Curva", percent: 0, overrides: [:], curve: defaultCurve)
     ]
+    
+    // Quiet like macOS: minimum up to 70 °C, a slow rise, then strong to 100 % at 95 °C.
+    public static let defaultCurve = FanCurve(points: [CurvePoint(70, 0), CurvePoint(86, 30), CurvePoint(95, 100)])
+    // The curve shipped before; a preset still holding it was never edited.
+    private static let oldDefaultCurve = FanCurve(start: 55, max: 85)
+    public static let maxCurvePoints = 6
+    private static let curvePointGap = 2.0 // °C between neighbouring points
 
     public static func clamp(_ percent: Int) -> Int {
         Swift.max(0, Swift.min(100, percent))
@@ -58,12 +109,26 @@ public enum FanPresets {
     }
     
     // Thermal guard: only acts while some fan is under manual control (preset or slider).
-    // No valid CPU/GPU reading -> back to macOS; hottest >= limit -> maximum, once, until Sam
-    // chooses again (tripped). It cannot be turned off.
-    public static func guardAction(manual: Bool, tripped: Bool, temperatures: [Double], limit: Double) -> FanGuardAction {
+    // No valid CPU/GPU reading -> back to macOS; hottest >= limit for `guardHold` seconds in a
+    // row (`held`) -> maximum, once, until Sam chooses again (tripped). Short spikes do not
+    // count, because Sam prefers silence. It cannot be turned off.
+    public static let guardHold: TimeInterval = 10
+    
+    public static func guardAction(manual: Bool, tripped: Bool, temperatures: [Double], limit: Double, held: TimeInterval) -> FanGuardAction {
         guard manual else { return .none }
         guard let hottest = hottest(temperatures) else { return .automatic }
-        return hottest >= limit && !tripped ? .maximum : .none
+        return hottest >= limit && held >= guardHold && !tripped ? .maximum : .none
+    }
+    
+    // When the hottest reading reached the limit and has stayed there; nil once it drops or is lost.
+    public static func overLimitSince(_ previous: Date?, temperatures: [Double], limit: Double, now: Date) -> Date? {
+        guard let hottest = hottest(temperatures), hottest >= limit else { return nil }
+        return previous ?? now
+    }
+    
+    // Where the fans are now, as the chart's percent: the fastest fan within its min...max range.
+    public static func fanPercent(_ fans: [(rpm: Double, min: Double, max: Double)]) -> Double? {
+        fans.filter({ $0.max > $0.min }).map({ Swift.min(100, Swift.max(0, ($0.rpm - $0.min) / ($0.max - $0.min) * 100)) }).max()
     }
     
     // Zero or negative values are failed reads, not temperatures.
@@ -72,9 +137,64 @@ public enum FanPresets {
     }
     
     public static func curvePercent(_ curve: FanCurve, temperature: Double) -> Int {
-        if temperature >= curve.max { return 100 }
-        if temperature <= curve.start || curve.max <= curve.start { return 0 }
-        return clamp(Int(((temperature - curve.start) / (curve.max - curve.start) * 100).rounded()))
+        clamp(Int(curveValue(curve, temperature: temperature).rounded()))
+    }
+    
+    // Monotone cubic (Fritsch-Butland PCHIP): smooth through every point, never overshooting,
+    // so the fans never slow down while the temperature rises.
+    public static func curveValue(_ curve: FanCurve, temperature t: Double) -> Double {
+        let p = curve.points
+        guard let first = p.first, let last = p.last else { return 0 }
+        if t <= first.temperature { return first.percent }
+        if t >= last.temperature { return last.percent }
+        let n = p.count
+        let h = (0..<n - 1).map { p[$0 + 1].temperature - p[$0].temperature }
+        let d = (0..<n - 1).map { (p[$0 + 1].percent - p[$0].percent) / h[$0] }
+        var m = [Double](repeating: 0, count: n)
+        m[0] = d[0]
+        m[n - 1] = d[n - 2]
+        if n > 2 {
+            for i in 1..<n - 1 where d[i - 1] > 0 && d[i] > 0 {
+                let w1 = 2 * h[i] + h[i - 1]
+                let w2 = h[i] + 2 * h[i - 1]
+                m[i] = (w1 + w2) / (w1 / d[i - 1] + w2 / d[i])
+            }
+        }
+        let k = (0..<n - 1).last(where: { p[$0].temperature <= t }) ?? 0
+        let s = (t - p[k].temperature) / h[k]
+        let s2 = s * s
+        let s3 = s2 * s
+        let value = (2 * s3 - 3 * s2 + 1) * p[k].percent + (s3 - 2 * s2 + s) * h[k] * m[k]
+            + (-2 * s3 + 3 * s2) * p[k + 1].percent + (s3 - s2) * h[k] * m[k + 1]
+        return Swift.min(p[k + 1].percent, Swift.max(p[k].percent, value))
+    }
+    
+    // Chart edits. Lightroom style: a new point lands on the curve, so the shape does not jump.
+    public static func addPoint(_ curve: FanCurve, temperature: Double) -> FanCurve {
+        guard curve.points.count < maxCurvePoints, chartRange.contains(temperature),
+              !curve.points.contains(where: { abs($0.temperature - temperature) < curvePointGap }) else { return curve }
+        return FanCurve(points: curve.points + [CurvePoint(temperature, curveValue(curve, temperature: temperature).rounded())])
+    }
+    
+    // A point moves only between its neighbours: 2 °C apart and never below the previous percent.
+    public static func movePoint(_ curve: FanCurve, index: Int, temperature: Double, percent: Double) -> FanCurve {
+        guard curve.points.indices.contains(index) else { return curve }
+        var points = curve.points
+        let previous = index > 0 ? points[index - 1] : nil
+        let next = index < points.count - 1 ? points[index + 1] : nil
+        let low = previous.map { $0.temperature + curvePointGap } ?? chartRange.lowerBound
+        let high = next.map { $0.temperature - curvePointGap } ?? chartRange.upperBound
+        let floor = previous?.percent ?? 0
+        let ceiling = next?.percent ?? 100
+        points[index] = CurvePoint(Swift.min(high, Swift.max(low, temperature)), Swift.min(ceiling, Swift.max(floor, percent)))
+        return FanCurve(points: points)
+    }
+    
+    public static func removePoint(_ curve: FanCurve, index: Int) -> FanCurve {
+        guard curve.points.count > 2, curve.points.indices.contains(index) else { return curve }
+        var points = curve.points
+        points.remove(at: index)
+        return FanCurve(points: points)
     }
     
     // Hysteresis: ignore moves under 5 points so the fans do not hunt, but always reach 0 and 100.
@@ -93,7 +213,14 @@ public enum FanPresets {
         guard let data, let presets = try? JSONDecoder().decode([FanPreset].self, from: data) else {
             return defaults
         }
-        return [automatic] + presets.filter { !$0.isAutomatic }
+        // A curve still at the old default was never edited: it gets the quieter new one.
+        let upgraded = presets.map { preset -> FanPreset in
+            guard preset.curve == oldDefaultCurve else { return preset }
+            var preset = preset
+            preset.curve = defaultCurve
+            return preset
+        }
+        return [automatic] + upgraded.filter { !$0.isAutomatic }
     }
 
     // Editor operations: each returns the new list, or the same list when the edit is refused.
@@ -142,8 +269,11 @@ public enum FanPresets {
     }
     
     // Thermal guard limit chosen in the curve chart: it can move but never turns the guard off.
+    // Default 100 °C: the M4 Pro runs above 90 °C under load and protects itself near 105 °C.
+    public static let defaultGuardLimit = 100
+    
     public static func guardLimit(_ value: Int) -> Int {
-        Swift.max(75, Swift.min(95, value))
+        Swift.max(75, Swift.min(100, value))
     }
     
     // Curve chart: temperatures from 30 to 100 °C across the width, in whole degrees.
@@ -156,15 +286,6 @@ public enum FanPresets {
     public static func chartTemperature(_ fraction: Double) -> Double {
         let value = chartRange.lowerBound + fraction * (chartRange.upperBound - chartRange.lowerBound)
         return Swift.max(chartRange.lowerBound, Swift.min(chartRange.upperBound, value.rounded()))
-    }
-    
-    // Curve sliders: the one being moved stops 1 °C before the other, so the curve never becomes a step.
-    public static func moveCurve(_ curve: FanCurve, start: Double) -> FanCurve {
-        FanCurve(start: Swift.min(start, curve.max - 1), max: curve.max)
-    }
-    
-    public static func moveCurve(_ curve: FanCurve, max: Double) -> FanCurve {
-        FanCurve(start: curve.start, max: Swift.max(max, curve.start + 1))
     }
     
     // The active percent preset, when an edit changed it, so the fans follow the edit.

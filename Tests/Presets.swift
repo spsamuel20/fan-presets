@@ -51,7 +51,7 @@ final class PresetsTests: XCTestCase {
         XCTAssertEqual(FanPresets.defaults.map { $0.name },
                        [FanPresets.automaticName, "Silencioso", "Medio", "Alto", "Máximo", "Curva"])
         XCTAssertEqual(FanPresets.defaults.dropFirst().dropLast().map { $0.percent }, [25, 50, 75, 100])
-        XCTAssertEqual(FanPresets.defaults.last?.curve, FanCurve(start: 55, max: 85))
+        XCTAssertEqual(FanPresets.defaults.last?.curve, FanPresets.defaultCurve)
         XCTAssertTrue(FanPresets.defaults[0].isAutomatic)
     }
 
@@ -85,28 +85,28 @@ final class PresetsTests: XCTestCase {
     }
     
     func testGuardBelowLimitDoesNothing() {
-        XCTAssertEqual(FanPresets.guardAction(manual: true, tripped: false, temperatures: [60, 89], limit: 90), .none)
+        XCTAssertEqual(FanPresets.guardAction(manual: true, tripped: false, temperatures: [60, 89], limit: 90, held: FanPresets.guardHold), .none)
     }
     
     func testGuardAtLimitGoesToMaximum() {
-        XCTAssertEqual(FanPresets.guardAction(manual: true, tripped: false, temperatures: [60, 90], limit: 90), .maximum)
+        XCTAssertEqual(FanPresets.guardAction(manual: true, tripped: false, temperatures: [60, 90], limit: 90, held: FanPresets.guardHold), .maximum)
     }
     
     func testGuardWithoutReadingGoesToAutomatic() {
-        XCTAssertEqual(FanPresets.guardAction(manual: true, tripped: false, temperatures: [], limit: 90), .automatic)
+        XCTAssertEqual(FanPresets.guardAction(manual: true, tripped: false, temperatures: [], limit: 90, held: FanPresets.guardHold), .automatic)
         // Zero or negative values are failed reads, not temperatures.
-        XCTAssertEqual(FanPresets.guardAction(manual: true, tripped: false, temperatures: [0, -1], limit: 90), .automatic)
+        XCTAssertEqual(FanPresets.guardAction(manual: true, tripped: false, temperatures: [0, -1], limit: 90, held: FanPresets.guardHold), .automatic)
     }
     
     func testGuardIgnoresAutomatic() {
-        XCTAssertEqual(FanPresets.guardAction(manual: false, tripped: false, temperatures: [99], limit: 90), .none)
-        XCTAssertEqual(FanPresets.guardAction(manual: false, tripped: false, temperatures: [], limit: 90), .none)
+        XCTAssertEqual(FanPresets.guardAction(manual: false, tripped: false, temperatures: [99], limit: 90, held: FanPresets.guardHold), .none)
+        XCTAssertEqual(FanPresets.guardAction(manual: false, tripped: false, temperatures: [], limit: 90, held: FanPresets.guardHold), .none)
     }
     
     func testGuardStaysAtMaximumOnceTripped() {
-        XCTAssertEqual(FanPresets.guardAction(manual: true, tripped: true, temperatures: [95], limit: 90), .none)
-        XCTAssertEqual(FanPresets.guardAction(manual: true, tripped: true, temperatures: [50], limit: 90), .none)
-        XCTAssertEqual(FanPresets.guardAction(manual: true, tripped: true, temperatures: [], limit: 90), .automatic)
+        XCTAssertEqual(FanPresets.guardAction(manual: true, tripped: true, temperatures: [95], limit: 90, held: FanPresets.guardHold), .none)
+        XCTAssertEqual(FanPresets.guardAction(manual: true, tripped: true, temperatures: [50], limit: 90, held: FanPresets.guardHold), .none)
+        XCTAssertEqual(FanPresets.guardAction(manual: true, tripped: true, temperatures: [], limit: 90, held: FanPresets.guardHold), .automatic)
     }
     
     func testAddGivesUniqueNames() {
@@ -170,7 +170,7 @@ final class PresetsTests: XCTestCase {
     
     func testRenameAndEditKeepTheCurve() {
         let renamed = FanPresets.rename("Curva", to: "Juegos", in: FanPresets.defaults)
-        XCTAssertEqual(renamed.last?.curve, FanCurve(start: 55, max: 85))
+        XCTAssertEqual(renamed.last?.curve, FanPresets.defaultCurve)
         let edited = FanPresets.setCurve(FanCurve(start: 50, max: 80), of: "Juegos", in: renamed)
         XCTAssertEqual(edited.last?.curve, FanCurve(start: 50, max: 80))
         XCTAssertEqual(FanPresets.setCurve(FanCurve(start: 1, max: 2), of: FanPresets.automaticName, in: edited), edited)
@@ -191,18 +191,132 @@ final class PresetsTests: XCTestCase {
         XCTAssertNil(FanPresets.reapply(active: "Curva", old: FanPresets.defaults, new: curve))
     }
     
-    func testCurveStartStaysBelowMax() {
-        let curve = FanCurve(start: 55, max: 85)
-        XCTAssertEqual(FanPresets.moveCurve(curve, start: 70), FanCurve(start: 70, max: 85))
-        XCTAssertEqual(FanPresets.moveCurve(curve, start: 90), FanCurve(start: 84, max: 85))
-        XCTAssertEqual(FanPresets.moveCurve(curve, max: 70), FanCurve(start: 55, max: 70))
-        XCTAssertEqual(FanPresets.moveCurve(curve, max: 40), FanCurve(start: 55, max: 56))
+    func testOldCurveJSONBecomesTwoPoints() {
+        let json = Data(#"[{"name":"Curva","percent":0,"overrides":{},"curve":{"start":38,"max":96}}]"#.utf8)
+        XCTAssertEqual(FanPresets.decode(json).last?.curve?.points, [CurvePoint(38, 0), CurvePoint(96, 100)])
     }
     
-    func testGuardLimitStaysBetween75And95() {
+    func testUneditedOldDefaultCurveBecomesTheNewDefault() {
+        let json = Data(#"[{"name":"Curva","percent":0,"overrides":{},"curve":{"start":55,"max":85}}]"#.utf8)
+        XCTAssertEqual(FanPresets.decode(json).last?.curve, FanPresets.defaultCurve)
+    }
+    
+    func testCurveRoundTripsAsPoints() {
+        let presets = FanPresets.defaults
+        XCTAssertEqual(FanPresets.decode(FanPresets.encode(presets)), presets)
+    }
+    
+    func testDefaultCurveIsQuietAndProgressive() {
+        let curve = FanPresets.defaultCurve
+        XCTAssertEqual(FanPresets.curvePercent(curve, temperature: 60), 0)
+        XCTAssertEqual(FanPresets.curvePercent(curve, temperature: 70), 0)
+        XCTAssertEqual(FanPresets.curvePercent(curve, temperature: 95), 100)
+        XCTAssertEqual(FanPresets.curvePercent(curve, temperature: 100), 100)
+        // Slow at first, stronger at the end: below the straight line from 70 to 95.
+        XCTAssertLessThan(FanPresets.curvePercent(curve, temperature: 82.5), 50)
+    }
+    
+    func testSmoothCurveNeverGoesDownAsTemperatureRises() {
+        let curves = [
+            FanPresets.defaultCurve,
+            FanCurve(points: [CurvePoint(40, 0), CurvePoint(50, 60), CurvePoint(55, 62), CurvePoint(90, 100)]),
+            FanCurve(points: [CurvePoint(30, 10), CurvePoint(60, 10), CurvePoint(61, 90), CurvePoint(100, 100)])
+        ]
+        for curve in curves {
+            var last = -1.0
+            for tenth in 300...1000 {
+                let value = FanPresets.curveValue(curve, temperature: Double(tenth) / 10)
+                XCTAssertGreaterThanOrEqual(value, last - 1e-9)
+                XCTAssertTrue((0...100).contains(value))
+                last = value
+            }
+        }
+    }
+    
+    func testCurvePassesThroughItsPoints() {
+        let curve = FanCurve(points: [CurvePoint(50, 0), CurvePoint(70, 40), CurvePoint(90, 100)])
+        XCTAssertEqual(FanPresets.curveValue(curve, temperature: 70), 40, accuracy: 1e-9)
+        XCTAssertEqual(FanPresets.curveValue(curve, temperature: 40), 0)
+        XCTAssertEqual(FanPresets.curveValue(curve, temperature: 99), 100)
+    }
+    
+    func testPointsAreSortedAndNeverGoDown() {
+        let curve = FanCurve(points: [CurvePoint(90, 50), CurvePoint(50, 80), CurvePoint(70, 20)])
+        XCTAssertEqual(curve.points.map { $0.temperature }, [50, 70, 90])
+        XCTAssertEqual(curve.points.map { $0.percent }, [80, 80, 80])
+    }
+    
+    func testAddPointOnTheCurveUpToSix() {
+        var curve = FanCurve(start: 40, max: 100)
+        curve = FanPresets.addPoint(curve, temperature: 70)
+        XCTAssertEqual(curve.points.count, 3)
+        XCTAssertEqual(curve.points[1], CurvePoint(70, 50))
+        // Too close to an existing point: ignored.
+        XCTAssertEqual(FanPresets.addPoint(curve, temperature: 71), curve)
+        for t in [50.0, 60, 80, 90] { curve = FanPresets.addPoint(curve, temperature: t) }
+        XCTAssertEqual(curve.points.count, FanPresets.maxCurvePoints)
+    }
+    
+    func testMovePointStaysBetweenItsNeighbours() {
+        let curve = FanCurve(points: [CurvePoint(50, 0), CurvePoint(70, 40), CurvePoint(90, 100)])
+        let moved = FanPresets.movePoint(curve, index: 1, temperature: 95, percent: 120)
+        XCTAssertEqual(moved.points[1], CurvePoint(88, 100))
+        let low = FanPresets.movePoint(curve, index: 1, temperature: 10, percent: -5)
+        XCTAssertEqual(low.points[1], CurvePoint(52, 0))
+        XCTAssertEqual(FanPresets.movePoint(curve, index: 0, temperature: 10, percent: 0).points[0], CurvePoint(30, 0))
+    }
+    
+    func testFanPercentIsTheFastestFanInItsRange() {
+        XCTAssertEqual(FanPresets.fanPercent([(rpm: 1000, min: 1000, max: 5000), (rpm: 3000, min: 1000, max: 5000)]), 50)
+        // Stopped fans (0 rpm, under min) read as 0 %, never negative; over max reads 100 %.
+        XCTAssertEqual(FanPresets.fanPercent([(rpm: 0, min: 1000, max: 5000)]), 0)
+        XCTAssertEqual(FanPresets.fanPercent([(rpm: 6000, min: 1000, max: 5000)]), 100)
+        // No fan, or a fan without a usable range, gives no reading.
+        XCTAssertNil(FanPresets.fanPercent([]))
+        XCTAssertNil(FanPresets.fanPercent([(rpm: 2000, min: 0, max: 0)]))
+    }
+    
+    func testRemovePointKeepsAtLeastTwo() {
+        let curve = FanCurve(points: [CurvePoint(50, 0), CurvePoint(70, 40), CurvePoint(90, 100)])
+        let two = FanPresets.removePoint(curve, index: 1)
+        XCTAssertEqual(two.points, [CurvePoint(50, 0), CurvePoint(90, 100)])
+        XCTAssertEqual(FanPresets.removePoint(two, index: 0), two)
+    }
+    
+    func testGuardLimitStaysBetween75And100() {
+        XCTAssertEqual(FanPresets.defaultGuardLimit, 100)
         XCTAssertEqual(FanPresets.guardLimit(90), 90)
+        XCTAssertEqual(FanPresets.guardLimit(100), 100)
         XCTAssertEqual(FanPresets.guardLimit(60), 75)
-        XCTAssertEqual(FanPresets.guardLimit(120), 95)
+        XCTAssertEqual(FanPresets.guardLimit(120), 100)
+    }
+    
+    func testGuardIgnoresShortSpikes() {
+        XCTAssertEqual(FanPresets.guardHold, 10)
+        XCTAssertEqual(FanPresets.guardAction(manual: true, tripped: false, temperatures: [100], limit: 100, held: 0), .none)
+        XCTAssertEqual(FanPresets.guardAction(manual: true, tripped: false, temperatures: [100], limit: 100, held: 9.9), .none)
+        XCTAssertEqual(FanPresets.guardAction(manual: true, tripped: false, temperatures: [100], limit: 100, held: 10), .maximum)
+    }
+    
+    func testGuardTimerStartsAtTheLimitAndResetsBelowIt() {
+        let t0 = Date(timeIntervalSince1970: 1000)
+        let t5 = t0.addingTimeInterval(5)
+        // Starts on the first reading at or over the limit, and keeps that start while it stays there.
+        XCTAssertEqual(FanPresets.overLimitSince(nil, temperatures: [70, 100], limit: 100, now: t0), t0)
+        XCTAssertEqual(FanPresets.overLimitSince(t0, temperatures: [101], limit: 100, now: t5), t0)
+        // A reading under the limit, or no reading, starts over.
+        XCTAssertNil(FanPresets.overLimitSince(t0, temperatures: [99], limit: 100, now: t5))
+        XCTAssertNil(FanPresets.overLimitSince(t0, temperatures: [0, -1], limit: 100, now: t5))
+        // A spike that drops before 10 s never adds up to the hold time.
+        var since: Date? = nil
+        var held: TimeInterval = 0
+        for (second, temperature) in [(0, 100.0), (4, 101.0), (5, 96.0), (6, 100.0), (12, 100.0)] {
+            let now = t0.addingTimeInterval(TimeInterval(second))
+            since = FanPresets.overLimitSince(since, temperatures: [temperature], limit: 100, now: now)
+            held = since.map { now.timeIntervalSince($0) } ?? 0
+        }
+        XCTAssertEqual(held, 6)
+        XCTAssertEqual(FanPresets.guardAction(manual: true, tripped: false, temperatures: [100], limit: 100, held: held), .none)
     }
     
     func testChartMapsTemperatureBothWays() {

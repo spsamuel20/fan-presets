@@ -465,6 +465,21 @@ final class SMCTests: XCTestCase {
         smc.setFanSpeed(0, speed: 2000)
         XCTAssertFalse(fake.calls.contains("6:F0Tg"))
     }
+    // A failed unlock must reach the app as a failure, not as a silent success.
+    func testARMFailedUnlockReportsFailure() {
+        fan(mode: 0)
+        fake.firmwareErrors["6:F0md"] = 1
+        fake.put("Ftst", [0])
+        fake.firmwareErrors["6:Ftst"] = 1
+        XCTAssertFalse(smc.setFanMode(0, mode: .forced))
+        XCTAssertFalse(smc.setFanSpeed(0, speed: 2000))
+    }
+    func testARMSuccessfulFanWritesReportSuccess() {
+        fan(mode: 0)
+        XCTAssertTrue(smc.setFanMode(0, mode: .forced))
+        XCTAssertTrue(smc.setFanSpeed(0, speed: 2000))
+        XCTAssertTrue(smc.setFanMode(0, mode: .automatic))
+    }
     func testARMAutomaticClearsModeAndTarget() {
         fan()
         smc.setFanMode(0, mode: .automatic)

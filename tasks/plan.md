@@ -22,6 +22,8 @@ elegibles desde el popup de la barra de menu, con salvaguarda termica (sube al m
 - H7 (T1): el actualizador de Stats ("Silent" por defecto) instalaria la version oficial encima del fork. En el Mac de Sam se dejo `update-interval = Never`.
 - H8 (T4): SMCHelper.setFanMode/setFanSpeed no confirmaban nada; se les agrego completion opcional (true solo si el helper responde). Los llamadores viejos no cambian. Presets se leen en popup.swift (no main.swift): ahi vive la fila y se relee en cada setup.
 - H9 (T6): willTerminate devuelve el hardware a automatico pero deja fan_N_mode = 1 (forzado) en Store; al reabrir, la salvaguarda y el popup creen que hay control manual. T7 debe borrar ese estado al salir y al dormir.
+- H10 (2026-12-09): presets que "no agarraban": cuando smc fallaba al desbloquear (Ftst) lo escribia en stdout y salia sin error; el helper solo mira stderr y lo daba por bueno, asi que la app marcaba el preset activo sin mover los ventiladores. Arreglo: setFanMode/setFanSpeed devuelven Bool y el CLI escribe el fallo en stderr; la app ya mostraba la alerta. Probado en el M4 Pro sin privilegios: antes stderr vacio, ahora "[ERROR]: fan 0 mode not set".
+- H11 (2026-12-09): al reconstruir el popup (activar o quitar un sensor en ajustes) se borraba el preset activo y la Curva dejaba de seguir la temperatura. Ahora se conserva. "Personalizado" es un indicador (no se elige) y lleva tooltip.
 - H3: Stats ya maneja willTerminate en Modules/Sensors/main.swift: punto de enganche para el fail-safe de salida.
 
 ## Task List (detalle en tasks/todo.md)

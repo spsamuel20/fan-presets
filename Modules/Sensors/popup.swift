@@ -149,7 +149,10 @@ internal class Popup: PopupWrapper {
                 container.setFrameSize(NSSize(width: container.frame.width, height: h))
             }
             self.addArrangedSubview(container)
-            self.manualFanControl()
+            // A rebuild (sensor toggled in settings) keeps the chosen preset and its curve.
+            if self.activePreset == nil {
+                self.manualFanControl()
+            }
         }
         
         var types: [SensorType] = []
@@ -280,6 +283,7 @@ internal class Popup: PopupWrapper {
         self.presets.forEach { button.addItem(withTitle: $0.name) }
         button.addItem(withTitle: "Personalizado")
         button.lastItem?.isEnabled = false
+        button.lastItem?.toolTip = "Indicador, no se elige: ningún preset está activo (moviste un ventilador a mano o el último preset no se aplicó)."
         if let name = self.activePreset, !self.presets.contains(where: { $0.name == name }) {
             self.activePreset = nil
         }

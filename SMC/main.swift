@@ -106,13 +106,17 @@ func main() {
         var help: Bool = true
         
         if let index = args.firstIndex(where: { $0 == "-v" }), args.indices.contains(index+1), let value = Int(args[index+1]) {
-            SMC.shared.setFanSpeed(id, speed: value)
+            if !SMC.shared.setFanSpeed(id, speed: value) {
+                FileHandle.standardError.write("[ERROR]: fan \(id) speed not set\n".data(using: .utf8)!)
+            }
             help = false
         }
         
         if let index = args.firstIndex(where: { $0 == "-m" }), args.indices.contains(index+1),
            let raw = Int(args[index+1]), let mode = FanMode.init(rawValue: raw) {
-            SMC.shared.setFanMode(id, mode: mode)
+            if !SMC.shared.setFanMode(id, mode: mode) {
+                FileHandle.standardError.write("[ERROR]: fan \(id) mode not set\n".data(using: .utf8)!)
+            }
             help = false
         }
         

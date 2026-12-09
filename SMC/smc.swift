@@ -377,14 +377,15 @@ public class SMC {
         #endif
     }
     
-    public func setFanMode(_ id: Int, mode: FanMode) {
+    @discardableResult
+    public func setFanMode(_ id: Int, mode: FanMode) -> Bool {
         guard (0...9).contains(id) else {
             print("Error: invalid fan id \(id)")
-            return
+            return false
         }
         #if arch(arm64)
         if mode == .forced {
-            if !unlockFanControl(fanId: id) { return }
+            if !unlockFanControl(fanId: id) { return false }
         } else {
             let modeKey = fanModeKey(id)
             let targetKey = "F\(id)Tg"
@@ -394,11 +395,11 @@ public class SMC {
                 let readResult = read(&modeVal)
                 guard readResult == kIOReturnSuccess else {
                     print(smcError("read", key: modeKey, result: readResult))
-                    return
+                    return false
                 }
                 if modeVal.bytes[0] != 0 {
                     modeVal.bytes[0] = 0
-                    if !writeWithRetry(modeVal) { return }
+                    if !writeWithRetry(modeVal) { return false }
                 }
             }
             
@@ -406,7 +407,7 @@ public class SMC {
             let result = read(&targetValue)
             guard result == kIOReturnSuccess else {
                 print(smcError("read", key: targetKey, result: result))
-                return
+                return false
             }
             
             let bytes = Float(0).bytes
@@ -415,7 +416,7 @@ public class SMC {
             targetValue.bytes[2] = bytes[2]
             targetValue.bytes[3] = bytes[3]
             
-            if !writeWithRetry(targetValue) { return }
+            if !writeWithRetry(targetValue) { return false }
         }
         #else
         // Intel
@@ -426,7 +427,7 @@ public class SMC {
             result = read(&value)
             if result != kIOReturnSuccess {
                 print("Error read fan mode: " + (String(cString: mach_error_string(result), encoding: String.Encoding.ascii) ?? "unknown error"))
-                return
+                return false
             }
             
             value.bytes = [UInt8(mode.rawValue), UInt8(0), UInt8(0), UInt8(0), UInt8(0), UInt8(0),
@@ -439,7 +440,7 @@ public class SMC {
             result = write(value)
             if result != kIOReturnSuccess {
                 print("Error write: " + (String(cString: mach_error_string(result), encoding: String.Encoding.ascii) ?? "unknown error"))
-                return
+                return false
             }
         }
         
@@ -449,28 +450,30 @@ public class SMC {
         result = read(&value)
         if result != kIOReturnSuccess {
             print("Error read fan mode: " + (String(cString: mach_error_string(result), encoding: String.Encoding.ascii) ?? "unknown error"))
-            return
+            return false
         }
         
         let fansMode = UInt16(bytes: (value.bytes[0], value.bytes[1]))
         let fanBit = UInt16(1) << id
         let newMode = mode.isAutomatic ? fansMode & ~fanBit : fansMode | fanBit
-        if fansMode == newMode { return }
+        if fansMode == newMode { return true }
         value.bytes[0] = UInt8(newMode >> 8)
         value.bytes[1] = UInt8(newMode & 0xff)
         
         result = write(value)
         if result != kIOReturnSuccess {
             print("Error write: " + (String(cString: mach_error_string(result), encoding: String.Encoding.ascii) ?? "unknown error"))
-            return
+            return false
         }
         #endif
+        return true
     }
     
-    public func setFanSpeed(_ id: Int, speed: Int) {
+    @discardableResult
+    public func setFanSpeed(_ id: Int, speed: Int) -> Bool {
         guard (0...9).contains(id), speed >= 0 else {
             print("Error: invalid fan id or speed")
-            return
+            return false
         }
         if let maxSpeed = self.getValue("F\(id)Mx"),
            speed > Int(maxSpeed) {
@@ -482,10 +485,10 @@ public class SMC {
         let modeResult = read(&modeVal)
         guard modeResult == kIOReturnSuccess else {
             print("Error read fan mode: " + (String(cString: mach_error_string(modeResult), encoding: String.Encoding.ascii) ?? "unknown error"))
-            return
+            return false
         }
         if modeVal.bytes[0] != 1 {
-            if !unlockFanControl(fanId: id) { return }
+            if !unlockFanControl(fanId: id) { return false }
         }
         #endif
         
@@ -495,7 +498,7 @@ public class SMC {
         result = read(&value)
         if result != kIOReturnSuccess {
             print("Error read fan value: " + (String(cString: mach_error_string(result), encoding: String.Encoding.ascii) ?? "unknown error"))
-            return
+            return false
         }
         
         if value.dataType == "flt " {
@@ -507,7 +510,7 @@ public class SMC {
         } else if value.dataType == "fpe2" {
             guard speed <= 16383 else {
                 print("Error: fan speed exceeds fpe2 range")
-                return
+                return false
             }
             value.bytes[0] = UInt8(speed >> 6)
             value.bytes[1] = UInt8((speed << 2) ^ ((speed >> 6) << 8))
@@ -515,20 +518,21 @@ public class SMC {
             value.bytes[3] = UInt8(0)
         } else {
             print("Error: unsupported fan target type \(value.dataType)")
-            return
+            return false
         }
         
         #if arch(arm64)
         if !writeWithRetry(value) {
-            return
+            return false
         }
         #else
         result = write(value)
         if result != kIOReturnSuccess {
             print("Error write: " + (String(cString: mach_error_string(result), encoding: String.Encoding.ascii) ?? "unknown error"))
-            return
+            return false
         }
         #endif
+        return true
     }
     
     // MARK: - Apple Silicon Fan Control

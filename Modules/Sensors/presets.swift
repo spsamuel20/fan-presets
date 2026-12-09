@@ -302,6 +302,13 @@ public enum FanPresets {
         return presets.filter { $0.name != name }
     }
     
+    // Preset to apply again when Stats opens: the last one Sam chose, if it still exists.
+    // Automático, Manual and Protección térmica are not saved, so they start in automatic.
+    public static func restorable(_ saved: String?, in presets: [FanPreset]) -> FanPreset? {
+        guard let saved, saved != automaticName else { return nil }
+        return presets.first { $0.name == saved }
+    }
+    
     // Drag to reorder: the preset at `from` ends up at `to`. Automático stays first, always.
     public static func move(from: Int, to: Int, in presets: [FanPreset]) -> [FanPreset] {
         guard presets.indices.contains(from), from != 0, !presets[from].isAutomatic, from != to else { return presets }

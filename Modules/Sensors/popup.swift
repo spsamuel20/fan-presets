@@ -35,7 +35,18 @@ internal class Popup: PopupWrapper {
     }
     
     private var presets: [FanPreset] = FanPresets.defaults
-    private var activePreset: String? = nil // nil = the state in `indicator`
+    private var activePreset: String? = nil { // nil = the state in `indicator`
+        // Kept across launches; Automático, Manual and Protección térmica are not (see FanPresets.restorable).
+        didSet {
+            if let name = self.activePreset, name != FanPresets.automaticName {
+                Store.shared.set(key: "fan_active_preset", value: name)
+            } else {
+                Store.shared.remove("fan_active_preset")
+            }
+        }
+    }
+    // Read before anything runs: detecting automatic fans at startup clears the stored value.
+    private var presetToRestore: String? = Store.shared.string(key: "fan_active_preset", defaultValue: "")
     private var indicator: PresetIndicator = .manual
     private var presetButton: NSPopUpButton? = nil
     private var presetLabel: NSTextField? = nil
@@ -227,6 +238,7 @@ internal class Popup: PopupWrapper {
     
     internal func usageCallback(_ values: [Sensor_p]) {
         DispatchQueue.main.async(execute: {
+            self.restoreLastPreset(values)
             self.followCurve(values)
             values.filter({ $0 is Sensor }).forEach { (s: Sensor_p) in
                 if let sensor = self.list[s.key] as? SensorView {
@@ -236,6 +248,14 @@ internal class Popup: PopupWrapper {
             
             self.sensorsCache.apply(values, visible: self.window?.isVisible ?? false, render: self.renderSensors)
         })
+    }
+    
+    // Once per launch, on the first reading with fans: apply the preset chosen before quitting.
+    private func restoreLastPreset(_ values: [Sensor_p]) {
+        guard let saved = self.presetToRestore, values.contains(where: { $0 is Fan }) else { return }
+        self.presetToRestore = nil
+        guard let preset = FanPresets.restorable(saved, in: self.presets) else { return }
+        self.apply(preset)
     }
     
     private func renderSensors(_ values: [Sensor_p]) {

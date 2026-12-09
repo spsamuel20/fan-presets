@@ -196,8 +196,9 @@ internal class Settings: NSStackView, Settings_v {
         }
         list.onMove = { [weak self] from, to in
             guard let self else { return }
-            // The list skips Automático, which is always first in the stored presets.
-            self.savePresets(FanPresets.move(from: from + 1, to: to + 1, in: self.presets))
+            // The list skips Automático, which is always first in the stored presets. The list
+            // already moved its row with an animation: rebuilding here would cut it short.
+            self.savePresets(FanPresets.move(from: from + 1, to: to + 1, in: self.presets), rebuild: false)
         }
         let controls = NSStackView(views: [
             NSButton(title: "Nuevo", target: self, action: #selector(self.newPreset)),
@@ -379,7 +380,7 @@ private class PresetOrderList: NSView, NSTableViewDataSource, NSTableViewDelegat
     var onSelect: ((String) -> Void)?
     var onMove: ((Int, Int) -> Void)?
     
-    private let names: [String]
+    private var names: [String]
     private var selected: String = ""
     private let table = OrderTable()
     private static let type = NSPasteboard.PasteboardType("eu.exelban.Stats.fan-preset-row")
@@ -479,8 +480,7 @@ private class PresetOrderList: NSView, NSTableViewDataSource, NSTableViewDelegat
         // Dropping "above row" counts the dragged row too: one less when it moves down.
         let to = row > from ? row - 1 : row
         guard to != from else { return false }
-        let callback = self.onMove
-        DispatchQueue.main.async { callback?(from, to) }
+        self.move(from: from, to: to)
         return true
     }
     
@@ -488,6 +488,13 @@ private class PresetOrderList: NSView, NSTableViewDataSource, NSTableViewDelegat
         let from = self.table.selectedRow
         let to = from + delta
         guard self.names.indices.contains(from), self.names.indices.contains(to) else { return }
+        self.move(from: from, to: to)
+    }
+    
+    // Moves the row in place (animated, selection kept) and only then saves.
+    private func move(from: Int, to: Int) {
+        self.names.insert(self.names.remove(at: from), at: to)
+        self.table.moveRow(at: from, to: to)
         self.onMove?(from, to)
     }
 }

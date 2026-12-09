@@ -281,6 +281,14 @@ final class PresetsTests: XCTestCase {
         XCTAssertEqual(FanPresets.move(from: 2, to: 2, in: FanPresets.defaults), FanPresets.defaults)
     }
     
+    func testRestoresTheLastChosenPresetOnLaunch() {
+        XCTAssertEqual(FanPresets.restorable("Medio", in: FanPresets.defaults)?.name, "Medio")
+        // Automático, nothing saved, or a preset deleted since: macOS keeps control.
+        XCTAssertNil(FanPresets.restorable(FanPresets.automaticName, in: FanPresets.defaults))
+        XCTAssertNil(FanPresets.restorable(nil, in: FanPresets.defaults))
+        XCTAssertNil(FanPresets.restorable("Render", in: FanPresets.defaults))
+    }
+    
     func testFanPercentIsTheFastestFanInItsRange() {
         XCTAssertEqual(FanPresets.fanPercent([(rpm: 1000, min: 1000, max: 5000), (rpm: 3000, min: 1000, max: 5000)]), 50)
         // Stopped fans (0 rpm, under min) read as 0 %, never negative; over max reads 100 %.

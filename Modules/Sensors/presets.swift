@@ -76,6 +76,47 @@ public enum FanGuardAction: Equatable {
     case restore // cooled down after tripping: back to the preset chosen before
 }
 
+// The thermal guard as one state machine, stepped on every reading (FanPresets.guardAction has
+// the rules). Sensors owns one; the popup only shows `tripped`.
+public struct GuardState: Equatable {
+    public private(set) var tripped: Bool = false
+    public private(set) var overridden: Bool = false // Sam chose a preset while tripped (D8)
+    private var overLimitSince: Date? = nil
+    private var cooledSince: Date? = nil
+    
+    public init() {}
+    
+    public mutating func step(manual: Bool, temperatures: [Double], limit: Double, now: Date) -> FanGuardAction {
+        if !manual {
+            self.tripped = false
+        }
+        if self.overridden && !FanPresets.overrideLasts(temperatures: temperatures, limit: limit) {
+            self.overridden = false
+        }
+        self.overLimitSince = FanPresets.overLimitSince(self.overLimitSince, temperatures: temperatures, limit: limit, now: now)
+        self.cooledSince = FanPresets.cooledSince(self.cooledSince, temperatures: temperatures, limit: limit, now: now)
+        let action = FanPresets.guardAction(
+            manual: manual, tripped: self.tripped, overridden: self.overridden, temperatures: temperatures, limit: limit,
+            held: self.overLimitSince.map { now.timeIntervalSince($0) } ?? 0,
+            cooled: self.cooledSince.map { now.timeIntervalSince($0) } ?? 0
+        )
+        if action == .maximum {
+            self.tripped = true
+        } else if action == .restore {
+            self.tripped = false
+        }
+        return action
+    }
+    
+    // Sam chose a preset or moved a fan: while tripped, that overrides the guard (D8).
+    public mutating func userChose() {
+        if self.tripped {
+            self.overridden = true
+        }
+        self.tripped = false
+    }
+}
+
 public enum FanPresets {
     public static let automaticName = "Automático"
     // Hands control back to macOS; its percent is never sent to a fan.

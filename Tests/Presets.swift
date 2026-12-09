@@ -361,6 +361,68 @@ final class PresetsTests: XCTestCase {
         XCTAssertFalse(FanPresets.overrideLasts(temperatures: [], limit: 95))
     }
     
+    // GuardState: the whole guard, step by step, as Sensors runs it on every reading.
+    private func run(_ state: inout GuardState, _ readings: [(second: Double, hottest: Double?)], manual: Bool = true, limit: Double = 95) -> [FanGuardAction] {
+        let t0 = Date(timeIntervalSince1970: 1000)
+        return readings.map { state.step(manual: manual, temperatures: $0.hottest.map { [$0] } ?? [], limit: limit, now: t0.addingTimeInterval($0.second)) }
+    }
+    
+    func testGuardStateTripsAfter10sAndIgnoresAShortSpike() {
+        var state = GuardState()
+        XCTAssertEqual(run(&state, [(0, 96), (5, 97), (6, 90), (7, 96), (12, 96)]), [.none, .none, .none, .none, .none])
+        XCTAssertFalse(state.tripped)
+        XCTAssertEqual(run(&state, [(17, 96)]), [.maximum])
+        XCTAssertTrue(state.tripped)
+        // Once tripped it does not send the maximum again.
+        XCTAssertEqual(run(&state, [(30, 99)]), [.none])
+    }
+    
+    func testGuardStateRestoresAfter30sFiveDegreesBelow() {
+        var state = GuardState()
+        _ = run(&state, [(0, 96), (10, 96)])
+        XCTAssertTrue(state.tripped)
+        // 92 °C is under the limit but inside the margin: no countdown yet.
+        XCTAssertEqual(run(&state, [(20, 92), (60, 92)]), [.none, .none])
+        XCTAssertEqual(run(&state, [(70, 90), (99, 89), (100, 88)]), [.none, .none, .restore])
+        XCTAssertFalse(state.tripped)
+    }
+    
+    func testGuardStateUserChoiceOverridesUntilBelowTheLimit() {
+        var state = GuardState()
+        _ = run(&state, [(0, 96), (10, 96)])
+        state.userChose()
+        XCTAssertFalse(state.tripped)
+        XCTAssertTrue(state.overridden)
+        // Still hot for a minute: the user's preset wins.
+        XCTAssertEqual(run(&state, [(20, 97), (50, 97), (80, 97)]), [.none, .none, .none])
+        // Under the limit the override ends; hot again for 10 s trips once more.
+        XCTAssertEqual(run(&state, [(90, 94)]), [.none])
+        XCTAssertFalse(state.overridden)
+        XCTAssertEqual(run(&state, [(100, 96), (110, 96)]), [.none, .maximum])
+    }
+    
+    func testGuardStateChoosingWithoutTripDoesNotOverride() {
+        var state = GuardState()
+        state.userChose()
+        XCTAssertFalse(state.overridden)
+    }
+    
+    func testGuardStateLostReadingGoesAutomaticEvenOverridden() {
+        var state = GuardState()
+        _ = run(&state, [(0, 96), (10, 96)])
+        state.userChose()
+        XCTAssertEqual(run(&state, [(20, nil)]), [.automatic])
+    }
+    
+    func testGuardStateAutomaticFansResetEverything() {
+        var state = GuardState()
+        _ = run(&state, [(0, 96), (10, 96)])
+        XCTAssertEqual(run(&state, [(20, 99)], manual: false), [.none])
+        XCTAssertFalse(state.tripped)
+        // It stayed hot the whole time: back under manual control it trips right away.
+        XCTAssertEqual(run(&state, [(25, 96), (30, 96)]), [.maximum, .none])
+    }
+    
     func testGuardTimerStartsAtTheLimitAndResetsBelowIt() {
         let t0 = Date(timeIntervalSince1970: 1000)
         let t5 = t0.addingTimeInterval(5)

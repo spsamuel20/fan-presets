@@ -35,7 +35,8 @@ internal class CurveEditorView: NSView {
     // Keyboard and VoiceOver move this one: Tab switches, arrows move it, Delete removes a point.
     private var focused: Handle = .limit
     private var showsFocus: Bool = false // only after a key press, never on mouse use
-    private let inset = NSEdgeInsets(top: 28, left: 38, bottom: 24, right: 20)
+    // Left room for the % labels, right room for half of "100°", top for the guard tag.
+    private let inset = NSEdgeInsets(top: 26, left: 30, bottom: 20, right: 12)
 
     private var plot: NSRect {
         NSRect(
@@ -396,7 +397,7 @@ private extension Array {
 
 // Popover content: title, chart, and a footer with the point count, a hint and Restablecer.
 internal class CurveEditorController: NSViewController {
-    internal let chart = CurveEditorView(frame: NSRect(x: 0, y: 0, width: 340, height: 196))
+    internal let chart = CurveEditorView(frame: NSRect(x: 0, y: 0, width: 332, height: 188))
     private let presetName: String?
     private let count = NSTextField(labelWithString: "")
 
@@ -416,61 +417,76 @@ internal class CurveEditorController: NSViewController {
         fatalError("init(coder:) has not been implemented")
     }
 
+    private static let width: CGFloat = 332
+    private static let margin: CGFloat = 20
+    
     override func loadView() {
         let title = NSTextField(labelWithString: self.presetName ?? "Protección térmica")
         title.font = NSFont.systemFont(ofSize: 13, weight: .semibold)
-        let subtitle = NSTextField(labelWithString: "Ventiladores según la temperatura más alta de CPU o GPU")
+        let subtitle = NSTextField(labelWithString: "Según la temperatura más alta de CPU o GPU")
         subtitle.font = NSFont.systemFont(ofSize: 11)
         subtitle.textColor = .secondaryLabelColor
-        let header = NSStackView(views: [title, subtitle])
-        header.orientation = .vertical
-        header.alignment = .leading
-        header.spacing = 2
-
-        self.chart.widthAnchor.constraint(equalToConstant: 340).isActive = true
-        self.chart.heightAnchor.constraint(equalToConstant: 196).isActive = true
-
+        
         let hint = NSTextField(wrappingLabelWithString: self.presetName == nil
-            ? "No hay preset con curva. Mueve la línea roja para el tope de protección (75–100 °C)."
-            : "Clic en la curva para agregar un punto, arrástralo para moverlo y sácalo de la gráfica para borrarlo. La línea roja es el tope de protección (75–100 °C).")
+            ? "No hay preset con curva. Arrastra la línea roja para el tope (75–100 °C)."
+            : "Clic en la curva para agregar un punto. Arrástralo para moverlo o sácalo de la gráfica para borrarlo.")
         hint.font = NSFont.systemFont(ofSize: 11)
         hint.textColor = .secondaryLabelColor
-        hint.preferredMaxLayoutWidth = 340
-
-        var views: [NSView] = [header, self.chart, hint]
+        hint.preferredMaxLayoutWidth = Self.width
+        
+        // Plain constraints, not a stack: every row shares the same margins and width.
+        let view = NSView()
+        view.wantsLayer = true
+        var rows: [(NSView, CGFloat)] = [(title, 0), (subtitle, 2), (self.chart, 14), (hint, 10)]
         if self.presetName != nil {
-            self.count.font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)
-            self.count.textColor = .secondaryLabelColor
+            self.count.font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+            self.count.textColor = .tertiaryLabelColor
             let reset = NSButton(title: "Restablecer", target: self, action: #selector(self.reset))
             reset.bezelStyle = .rounded
             reset.controlSize = .small
             reset.font = NSFont.systemFont(ofSize: 11)
             reset.toolTip = "Vuelve a la curva silenciosa: mínimo hasta 70 °C y 100 % a 95 °C"
-            let spacer = NSView()
-            spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-            let footer = NSStackView(views: [self.count, spacer, reset])
-            footer.orientation = .horizontal
-            footer.widthAnchor.constraint(equalToConstant: 340).isActive = true
-            views.append(footer)
+            let footer = NSView()
+            [self.count, reset].forEach {
+                $0.translatesAutoresizingMaskIntoConstraints = false
+                footer.addSubview($0)
+            }
+            NSLayoutConstraint.activate([
+                self.count.leadingAnchor.constraint(equalTo: footer.leadingAnchor),
+                self.count.centerYAnchor.constraint(equalTo: footer.centerYAnchor),
+                reset.trailingAnchor.constraint(equalTo: footer.trailingAnchor),
+                reset.topAnchor.constraint(equalTo: footer.topAnchor),
+                reset.bottomAnchor.constraint(equalTo: footer.bottomAnchor)
+            ])
+            rows.append((footer, 14))
         }
-
-        let stack = NSStackView(views: views)
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 10
-        stack.setCustomSpacing(12, after: header)
-        stack.edgeInsets = NSEdgeInsets(top: 16, left: 16, bottom: 14, right: 16)
-        // Opaque like the Stats popup: the desktop must not show through the chart.
-        stack.wantsLayer = true
-        self.view = stack
+        
+        var previous: NSView? = nil
+        for (row, spacing) in rows {
+            row.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(row)
+            NSLayoutConstraint.activate([
+                row.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Self.margin),
+                row.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Self.margin),
+                row.topAnchor.constraint(equalTo: previous?.bottomAnchor ?? view.topAnchor, constant: previous == nil ? 18 : spacing)
+            ])
+            previous = row
+        }
+        NSLayoutConstraint.activate([
+            self.chart.heightAnchor.constraint(equalToConstant: 188),
+            view.widthAnchor.constraint(equalToConstant: Self.width + Self.margin * 2),
+            previous!.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -16)
+        ])
+        self.view = view
+        self.preferredContentSize = view.fittingSize
     }
-
+    
     override func viewDidLayout() {
         super.viewDidLayout()
-        // Re-read on layout so the color follows light and dark mode.
+        // Opaque like the Stats popup, re-read so it follows light and dark mode.
         self.view.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
     }
-
+    
     @objc private func reset() {
         self.chart.curve = FanPresets.defaultCurve
         self.chart.updateAccessibility()

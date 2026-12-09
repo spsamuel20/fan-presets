@@ -11,7 +11,7 @@ elegibles desde el popup de la barra de menu, con salvaguarda termica (sube al m
 - Logica pura en Modules/Sensors/presets.swift (sin AppKit): modelo, JSON, porcentaje->RPM con recorte, decision de salvaguarda. Se prueba sin hardware.
 - La app solo habla con el helper por la API que ya existe en Kit (SMCHelper.shared: setFanMode, setFanSpeed, resetFanControl). El protocolo XPC no cambia.
 - Pruebas: se extiende Kit/scripts/run-smc-tests.py (ya compila Swift suelto con swiftc y fakes) para incluir Tests/Presets.swift. No se usa el target de Xcode Tests.
-- Un slider manual movido con un preset activo deja el estado en "Personalizado" (sin preset activo); asi el popup nunca miente.
+- Un slider manual movido con un preset activo deja el estado en "Manual"; si salta la salvaguarda, "Proteccion termica". Asi el popup nunca miente.
 
 ## Hallazgos del codigo que afectan el plan
 - H1: el helper NO resetea ventiladores al cerrarse la conexion de la app (HelperConnectionState solo quita la conexion y se apaga si queda ocioso). El reset por crash (P1) exige tocar SMC/Helper/main.swift -> Ask first.
@@ -31,6 +31,9 @@ elegibles desde el popup de la barra de menu, con salvaguarda termica (sube al m
 - H18 (2026-12-09): las dos temperaturas de la barra son Hottest CPU (arriba) y Hottest GPU (abajo) y no se distinguian. Ahora llevan "CPU" y "GPU" delante y el tooltip dice el nombre completo.
 - H19 (2026-12-09): cuando saltaba la salvaguarda termica el popup decia "Personalizado" en gris, igual que al mover un slider a mano. Ahora el menu muestra "Proteccion termica" o "Manual" como un item normal, solo mientras dura; elegirlo no hace nada. Decisiones de Sam D1-D3.
 - C1 (2026-12-09): grafica de curva y tope (curveEditor.swift), desde un icono a la izquierda de VENTILADORES: se arrastran los dos puntos de la curva activa (o la primera con curva) y la linea de proteccion, recortada a 75-95 C (FanPresets.guardLimit, tambien en la salvaguarda).
+- C2 (2026-12-09): curva de 2 a 6 puntos, suave y siempre creciente (PCHIP, FanCurve.points); los presets viejos start/max se leen como 2 puntos. Curva por defecto silenciosa (minimo hasta 70 C, 100% a 95 C). En la grafica: clic en la curva agrega un punto, arrastrar lo mueve, sacarlo lo borra; punto en vivo en L con la temperatura y el % real del ventilador mas rapido.
+- H20 (2026-12-09): salvaguarda con tope 75-100 C (100 por defecto) que solo salta tras 10 s seguidos en o sobre el tope. Presets reordenables arrastrando en ajustes (lista propia, no NSTableView). El preset elegido se guarda (fan_active_preset) y se re-aplica al abrir. El desplegable del popup abre siempre hacia abajo.
+- H21 (2026-12-09, D7-D8): tras saltar, si la temperatura queda 5 C bajo el tope 30 s, vuelve al preset anterior (o a Automatico). Elegir un preset durante la salvaguarda la anula hasta que la temperatura baje del tope.
 - H3: Stats ya maneja willTerminate en Modules/Sensors/main.swift: punto de enganche para el fail-safe de salida.
 
 ## Task List (detalle en tasks/todo.md)

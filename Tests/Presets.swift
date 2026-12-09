@@ -233,6 +233,15 @@ final class PresetsTests: XCTestCase {
         }
     }
     
+    func testCurveValuesMatchesOnePointAtATime() {
+        let curve = FanCurve(points: [CurvePoint(40, 0), CurvePoint(55, 30), CurvePoint(70, 35), CurvePoint(92, 100)])
+        let temperatures = stride(from: 30.0, through: 100, by: 0.5).map { $0 }
+        let batch = FanPresets.curveValues(curve, temperatures: temperatures)
+        for (t, value) in zip(temperatures, batch) {
+            XCTAssertEqual(value, FanPresets.curveValue(curve, temperature: t), accuracy: 1e-12)
+        }
+    }
+    
     func testCurvePassesThroughItsPoints() {
         let curve = FanCurve(points: [CurvePoint(50, 0), CurvePoint(70, 40), CurvePoint(90, 100)])
         XCTAssertEqual(FanPresets.curveValue(curve, temperature: 70), 40, accuracy: 1e-9)
@@ -350,6 +359,68 @@ final class PresetsTests: XCTestCase {
         XCTAssertTrue(FanPresets.overrideLasts(temperatures: [95], limit: 95))
         XCTAssertFalse(FanPresets.overrideLasts(temperatures: [94], limit: 95))
         XCTAssertFalse(FanPresets.overrideLasts(temperatures: [], limit: 95))
+    }
+    
+    // GuardState: the whole guard, step by step, as Sensors runs it on every reading.
+    private func run(_ state: inout GuardState, _ readings: [(second: Double, hottest: Double?)], manual: Bool = true, limit: Double = 95) -> [FanGuardAction] {
+        let t0 = Date(timeIntervalSince1970: 1000)
+        return readings.map { state.step(manual: manual, temperatures: $0.hottest.map { [$0] } ?? [], limit: limit, now: t0.addingTimeInterval($0.second)) }
+    }
+    
+    func testGuardStateTripsAfter10sAndIgnoresAShortSpike() {
+        var state = GuardState()
+        XCTAssertEqual(run(&state, [(0, 96), (5, 97), (6, 90), (7, 96), (12, 96)]), [.none, .none, .none, .none, .none])
+        XCTAssertFalse(state.tripped)
+        XCTAssertEqual(run(&state, [(17, 96)]), [.maximum])
+        XCTAssertTrue(state.tripped)
+        // Once tripped it does not send the maximum again.
+        XCTAssertEqual(run(&state, [(30, 99)]), [.none])
+    }
+    
+    func testGuardStateRestoresAfter30sFiveDegreesBelow() {
+        var state = GuardState()
+        _ = run(&state, [(0, 96), (10, 96)])
+        XCTAssertTrue(state.tripped)
+        // 92 °C is under the limit but inside the margin: no countdown yet.
+        XCTAssertEqual(run(&state, [(20, 92), (60, 92)]), [.none, .none])
+        XCTAssertEqual(run(&state, [(70, 90), (99, 89), (100, 88)]), [.none, .none, .restore])
+        XCTAssertFalse(state.tripped)
+    }
+    
+    func testGuardStateUserChoiceOverridesUntilBelowTheLimit() {
+        var state = GuardState()
+        _ = run(&state, [(0, 96), (10, 96)])
+        state.userChose()
+        XCTAssertFalse(state.tripped)
+        XCTAssertTrue(state.overridden)
+        // Still hot for a minute: the user's preset wins.
+        XCTAssertEqual(run(&state, [(20, 97), (50, 97), (80, 97)]), [.none, .none, .none])
+        // Under the limit the override ends; hot again for 10 s trips once more.
+        XCTAssertEqual(run(&state, [(90, 94)]), [.none])
+        XCTAssertFalse(state.overridden)
+        XCTAssertEqual(run(&state, [(100, 96), (110, 96)]), [.none, .maximum])
+    }
+    
+    func testGuardStateChoosingWithoutTripDoesNotOverride() {
+        var state = GuardState()
+        state.userChose()
+        XCTAssertFalse(state.overridden)
+    }
+    
+    func testGuardStateLostReadingGoesAutomaticEvenOverridden() {
+        var state = GuardState()
+        _ = run(&state, [(0, 96), (10, 96)])
+        state.userChose()
+        XCTAssertEqual(run(&state, [(20, nil)]), [.automatic])
+    }
+    
+    func testGuardStateAutomaticFansResetEverything() {
+        var state = GuardState()
+        _ = run(&state, [(0, 96), (10, 96)])
+        XCTAssertEqual(run(&state, [(20, 99)], manual: false), [.none])
+        XCTAssertFalse(state.tripped)
+        // It stayed hot the whole time: back under manual control it trips right away.
+        XCTAssertEqual(run(&state, [(25, 96), (30, 96)]), [.maximum, .none])
     }
     
     func testGuardTimerStartsAtTheLimitAndResetsBelowIt() {

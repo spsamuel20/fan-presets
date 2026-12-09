@@ -73,6 +73,7 @@ public struct FanCurve: Codable, Equatable {
 
 public enum FanGuardAction: Equatable {
     case none, maximum, automatic
+    case restore // cooled down after tripping: back to the preset chosen before
 }
 
 public enum FanPresets {
@@ -114,10 +115,32 @@ public enum FanPresets {
     // count, because Sam prefers silence. It cannot be turned off.
     public static let guardHold: TimeInterval = 10
     
-    public static func guardAction(manual: Bool, tripped: Bool, temperatures: [Double], limit: Double, held: TimeInterval) -> FanGuardAction {
+    // Once tripped, it gives the fans back when the hottest stays `guardReleaseMargin` under the
+    // limit for `guardReleaseHold` seconds (`cooled`); the margin keeps it from flapping.
+    // Choosing a preset while tripped overrides it (`overridden`) until the temperature drops
+    // under the limit (see overrideLasts): Sam sometimes prefers silence over cooling.
+    public static let guardReleaseMargin = 5.0
+    public static let guardReleaseHold: TimeInterval = 30
+    
+    public static func guardAction(manual: Bool, tripped: Bool, overridden: Bool = false, temperatures: [Double], limit: Double,
+                                   held: TimeInterval, cooled: TimeInterval = 0) -> FanGuardAction {
         guard manual else { return .none }
         guard let hottest = hottest(temperatures) else { return .automatic }
-        return hottest >= limit && held >= guardHold && !tripped ? .maximum : .none
+        if tripped {
+            return cooled >= guardReleaseHold ? .restore : .none
+        }
+        return hottest >= limit && held >= guardHold && !overridden ? .maximum : .none
+    }
+    
+    // When the hottest reading went `guardReleaseMargin` under the limit and has stayed there.
+    public static func cooledSince(_ previous: Date?, temperatures: [Double], limit: Double, now: Date) -> Date? {
+        guard let hottest = hottest(temperatures), hottest <= limit - guardReleaseMargin else { return nil }
+        return previous ?? now
+    }
+    
+    public static func overrideLasts(temperatures: [Double], limit: Double) -> Bool {
+        guard let hottest = hottest(temperatures) else { return false }
+        return hottest >= limit
     }
     
     // When the hottest reading reached the limit and has stayed there; nil once it drops or is lost.

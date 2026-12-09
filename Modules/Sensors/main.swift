@@ -26,6 +26,8 @@ public class Sensors: Module {
     private var selectedSensor: String
     private var guardTripped: Bool = false // main thread only
     private var overLimitSince: Date? = nil // main thread only: hottest at or over the limit since
+    private var cooledSince: Date? = nil // main thread only: hottest 5 °C under the limit since
+    private var guardOverridden: Bool = false // main thread only: Sam chose a preset while tripped
     
     public init() {
         self.settingsView = Settings(.sensors)
@@ -91,8 +93,12 @@ public class Sensors: Module {
         NotificationCenter.default.addObserver(self, selector: #selector(self.fanChosen), name: .fanManualControl, object: nil)
     }
     
-    // Sam chose a preset or moved a fan: the guard may trip again.
+    // Sam chose a preset or moved a fan. Doing it while the guard holds the fans at maximum
+    // overrides the guard until the temperature drops under the limit (D8).
     @objc private func fanChosen() {
+        if self.guardTripped {
+            self.guardOverridden = true
+        }
         self.guardTripped = false
     }
     
@@ -107,12 +113,28 @@ public class Sensors: Module {
             if !manual {
                 self.guardTripped = false
             }
+            if self.guardOverridden && !FanPresets.overrideLasts(temperatures: temperatures, limit: limit) {
+                self.guardOverridden = false
+            }
             let now = Date()
             self.overLimitSince = FanPresets.overLimitSince(self.overLimitSince, temperatures: temperatures, limit: limit, now: now)
+            self.cooledSince = FanPresets.cooledSince(self.cooledSince, temperatures: temperatures, limit: limit, now: now)
             let held = self.overLimitSince.map { now.timeIntervalSince($0) } ?? 0
-            let action = FanPresets.guardAction(manual: manual, tripped: self.guardTripped, temperatures: temperatures, limit: limit, held: held)
+            let cooled = self.cooledSince.map { now.timeIntervalSince($0) } ?? 0
+            let action = FanPresets.guardAction(manual: manual, tripped: self.guardTripped, overridden: self.guardOverridden,
+                                                temperatures: temperatures, limit: limit, held: held, cooled: cooled)
             guard action != .none else { return }
             
+            if action == .restore {
+                // Cleared first: restoring posts fanManualControl, which must not read as an override.
+                self.guardTripped = false
+                let restored = self.popupView.restoreAfterGuard()
+                _ = showNotification(
+                    title: "Protección térmica terminada",
+                    subtitle: "Temperatura bajo \(temperature(limit - FanPresets.guardReleaseMargin)): vuelve \(restored)."
+                )
+                return
+            }
             if action == .maximum {
                 self.guardTripped = true
             }

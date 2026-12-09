@@ -321,6 +321,37 @@ final class PresetsTests: XCTestCase {
         XCTAssertEqual(FanPresets.guardAction(manual: true, tripped: false, temperatures: [100], limit: 100, held: 10), .maximum)
     }
     
+    func testGuardGoesBackToThePresetAfter30sFiveDegreesBelow() {
+        XCTAssertEqual(FanPresets.guardReleaseMargin, 5)
+        XCTAssertEqual(FanPresets.guardReleaseHold, 30)
+        // Tripped and cooled 5 °C under the limit: back only after 30 s in a row.
+        XCTAssertEqual(FanPresets.guardAction(manual: true, tripped: true, temperatures: [90], limit: 95, held: 0, cooled: 29), .none)
+        XCTAssertEqual(FanPresets.guardAction(manual: true, tripped: true, temperatures: [90], limit: 95, held: 0, cooled: 30), .restore)
+        // Not tripped: nothing to restore.
+        XCTAssertEqual(FanPresets.guardAction(manual: true, tripped: false, temperatures: [70], limit: 95, held: 0, cooled: 60), .none)
+    }
+    
+    func testCoolingTimerNeedsFiveDegreesUnderTheLimit() {
+        let t0 = Date(timeIntervalSince1970: 1000)
+        let t9 = t0.addingTimeInterval(9)
+        XCTAssertEqual(FanPresets.cooledSince(nil, temperatures: [90], limit: 95, now: t0), t0)
+        XCTAssertEqual(FanPresets.cooledSince(t0, temperatures: [80], limit: 95, now: t9), t0)
+        // 91 °C is under the limit but inside the margin: the wait starts over.
+        XCTAssertNil(FanPresets.cooledSince(t0, temperatures: [91], limit: 95, now: t9))
+        XCTAssertNil(FanPresets.cooledSince(t0, temperatures: [], limit: 95, now: t9))
+    }
+    
+    func testChoosingAPresetDuringProtectionOverridesItWhileHot() {
+        // Overridden: even 60 s over the limit does not force the maximum again.
+        XCTAssertEqual(FanPresets.guardAction(manual: true, tripped: false, overridden: true, temperatures: [97], limit: 95, held: 60), .none)
+        // The override never hides a lost reading.
+        XCTAssertEqual(FanPresets.guardAction(manual: true, tripped: false, overridden: true, temperatures: [], limit: 95, held: 0), .automatic)
+        // It lasts while hot and ends once the temperature drops under the limit.
+        XCTAssertTrue(FanPresets.overrideLasts(temperatures: [95], limit: 95))
+        XCTAssertFalse(FanPresets.overrideLasts(temperatures: [94], limit: 95))
+        XCTAssertFalse(FanPresets.overrideLasts(temperatures: [], limit: 95))
+    }
+    
     func testGuardTimerStartsAtTheLimitAndResetsBelowIt() {
         let t0 = Date(timeIntervalSince1970: 1000)
         let t5 = t0.addingTimeInterval(5)

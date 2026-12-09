@@ -266,6 +266,29 @@ final class PresetsTests: XCTestCase {
         XCTAssertEqual(FanPresets.movePoint(curve, index: 0, temperature: 10, percent: 0).points[0], CurvePoint(30, 0))
     }
     
+    func testMoveReordersPresetsKeepingAutomaticFirst() {
+        let names = { (presets: [FanPreset]) in presets.map { $0.name } }
+        // "Curva" (index 5) to the top of the movable list: right after Automático.
+        XCTAssertEqual(names(FanPresets.move(from: 5, to: 1, in: FanPresets.defaults)),
+                       [FanPresets.automaticName, "Curva", "Silencioso", "Medio", "Alto", "Máximo"])
+        // "Silencioso" (index 1) down to the end.
+        XCTAssertEqual(names(FanPresets.move(from: 1, to: 5, in: FanPresets.defaults)),
+                       [FanPresets.automaticName, "Medio", "Alto", "Máximo", "Curva", "Silencioso"])
+        // Automático never moves and nothing goes above it; bad indexes change nothing.
+        XCTAssertEqual(FanPresets.move(from: 0, to: 3, in: FanPresets.defaults), FanPresets.defaults)
+        XCTAssertEqual(names(FanPresets.move(from: 3, to: 0, in: FanPresets.defaults)).first, FanPresets.automaticName)
+        XCTAssertEqual(FanPresets.move(from: 9, to: 1, in: FanPresets.defaults), FanPresets.defaults)
+        XCTAssertEqual(FanPresets.move(from: 2, to: 2, in: FanPresets.defaults), FanPresets.defaults)
+    }
+    
+    func testRestoresTheLastChosenPresetOnLaunch() {
+        XCTAssertEqual(FanPresets.restorable("Medio", in: FanPresets.defaults)?.name, "Medio")
+        // Automático, nothing saved, or a preset deleted since: macOS keeps control.
+        XCTAssertNil(FanPresets.restorable(FanPresets.automaticName, in: FanPresets.defaults))
+        XCTAssertNil(FanPresets.restorable(nil, in: FanPresets.defaults))
+        XCTAssertNil(FanPresets.restorable("Render", in: FanPresets.defaults))
+    }
+    
     func testFanPercentIsTheFastestFanInItsRange() {
         XCTAssertEqual(FanPresets.fanPercent([(rpm: 1000, min: 1000, max: 5000), (rpm: 3000, min: 1000, max: 5000)]), 50)
         // Stopped fans (0 rpm, under min) read as 0 %, never negative; over max reads 100 %.

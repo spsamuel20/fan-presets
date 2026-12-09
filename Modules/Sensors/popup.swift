@@ -35,7 +35,18 @@ internal class Popup: PopupWrapper {
     }
     
     private var presets: [FanPreset] = FanPresets.defaults
-    private var activePreset: String? = nil // nil = the state in `indicator`
+    private var activePreset: String? = nil { // nil = the state in `indicator`
+        // Kept across launches; Automático, Manual and Protección térmica are not (see FanPresets.restorable).
+        didSet {
+            if let name = self.activePreset, name != FanPresets.automaticName {
+                Store.shared.set(key: "fan_active_preset", value: name)
+            } else {
+                Store.shared.remove("fan_active_preset")
+            }
+        }
+    }
+    // Read before anything runs: detecting automatic fans at startup clears the stored value.
+    private var presetToRestore: String? = Store.shared.string(key: "fan_active_preset", defaultValue: "")
     private var indicator: PresetIndicator = .manual
     private var presetButton: NSPopUpButton? = nil
     private var presetLabel: NSTextField? = nil
@@ -227,6 +238,7 @@ internal class Popup: PopupWrapper {
     
     internal func usageCallback(_ values: [Sensor_p]) {
         DispatchQueue.main.async(execute: {
+            self.restoreLastPreset(values)
             self.followCurve(values)
             values.filter({ $0 is Sensor }).forEach { (s: Sensor_p) in
                 if let sensor = self.list[s.key] as? SensorView {
@@ -236,6 +248,14 @@ internal class Popup: PopupWrapper {
             
             self.sensorsCache.apply(values, visible: self.window?.isVisible ?? false, render: self.renderSensors)
         })
+    }
+    
+    // Once per launch, on the first reading with fans: apply the preset chosen before quitting.
+    private func restoreLastPreset(_ values: [Sensor_p]) {
+        guard let saved = self.presetToRestore, values.contains(where: { $0 is Fan }) else { return }
+        self.presetToRestore = nil
+        guard let preset = FanPresets.restorable(saved, in: self.presets) else { return }
+        self.apply(preset)
     }
     
     private func renderSensors(_ values: [Sensor_p]) {
@@ -272,6 +292,9 @@ internal class Popup: PopupWrapper {
         row.widthAnchor.constraint(equalToConstant: self.frame.width).isActive = true
         row.heightAnchor.constraint(equalToConstant: row.bounds.height).isActive = true
         row.orientation = .horizontal
+        row.alignment = .centerY
+        row.distribution = .fill
+        row.spacing = 8
         row.edgeInsets = NSEdgeInsets(top: 0, left: Constants.Popup.margins, bottom: 0, right: Constants.Popup.margins)
         
         let label: NSTextField = TextView()
@@ -282,12 +305,14 @@ internal class Popup: PopupWrapper {
         }.max() ?? 0
         label.widthAnchor.constraint(equalToConstant: ceil(width) + 4).isActive = true
         
-        let button = NSPopUpButton(frame: .zero, pullsDown: false)
+        let button = DropDownPopUpButton(frame: .zero, pullsDown: false)
         button.autoenablesItems = false
         button.controlSize = .small
         button.font = NSFont.systemFont(ofSize: 12)
         button.target = self
         button.action = #selector(self.choosePreset)
+        // Fills up to the right margin, like the fan controls below, instead of floating mid-row.
+        button.setContentHuggingPriority(.defaultLow, for: .horizontal)
         
         row.addArrangedSubview(label)
         row.addArrangedSubview(button)
@@ -1631,5 +1656,25 @@ extension Popup: NSPopoverDelegate {
         guard (notification.object as? NSPopover) === self.curvePopover else { return }
         self.curveClosedAt = Date()
         self.curveButton?.currentState = false
+    }
+}
+
+// Pop-up that always opens its menu below the button. The standard one lines the checked item
+// up with the button, so with the last preset checked the whole menu opens upwards.
+private class DropDownPopUpButton: NSPopUpButton {
+    override func mouseDown(with event: NSEvent) {
+        guard self.isEnabled, let menu = self.menu else { return }
+        menu.items.forEach {
+            $0.target = self
+            $0.action = #selector(self.pick(_:))
+        }
+        let below = self.isFlipped ? self.bounds.maxY + 3 : self.bounds.minY - 3
+        menu.minimumWidth = self.bounds.width
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: below), in: self)
+    }
+    
+    @objc private func pick(_ item: NSMenuItem) {
+        self.select(item)
+        self.sendAction(self.action, to: self.target)
     }
 }

@@ -35,6 +35,7 @@ internal class Settings: NSStackView, Settings_v {
     private var presets: [FanPreset] = FanPresets.decode(Store.shared.data(key: "fan_presets"))
     private var editingPreset: String = ""
     private var presetsSection: PreferencesSection? = nil
+    private var fanPercentSliders: [NSSlider] = []
     
     public init(_ module: ModuleType) {
         self.title = module.stringValue
@@ -211,6 +212,7 @@ internal class Settings: NSStackView, Settings_v {
                 rows.append(PreferencesRow("Máximo desde (°C)", component: self.curveSlider(curve.max, tag: 1)))
             } else {
                 rows.append(PreferencesRow("Todos los ventiladores", component: self.percentSlider(preset.percent, fanId: -1)))
+                self.fanPercentSliders = []
                 fans.forEach { fan in
                     rows.append(PreferencesRow(fan.name, component: self.percentSlider(preset.percent(for: fan.id), fanId: fan.id)))
                 }
@@ -230,8 +232,11 @@ internal class Settings: NSStackView, Settings_v {
     private func percentSlider(_ value: Int, fanId: Int) -> NSView {
         let slider = NSSlider(value: Double(value), minValue: 0, maxValue: 100, target: self, action: #selector(self.changePercent))
         slider.tag = fanId
-        slider.isContinuous = false
+        slider.isContinuous = true
         slider.widthAnchor.constraint(equalToConstant: 130).isActive = true
+        if fanId >= 0 {
+            self.fanPercentSliders.append(slider)
+        }
         let label = NSTextField(labelWithString: "\(value)%")
         label.widthAnchor.constraint(equalToConstant: 40).isActive = true
         let view = NSStackView(views: [slider, label])
@@ -242,7 +247,7 @@ internal class Settings: NSStackView, Settings_v {
     private func curveSlider(_ value: Double, tag: Int) -> NSView {
         let slider = NSSlider(value: value, minValue: 30, maxValue: 95, target: self, action: #selector(self.changeCurve))
         slider.tag = tag
-        slider.isContinuous = false
+        slider.isContinuous = true
         slider.widthAnchor.constraint(equalToConstant: 130).isActive = true
         let label = NSTextField(labelWithString: "\(Int(value)) °C")
         label.widthAnchor.constraint(equalToConstant: 40).isActive = true
@@ -251,24 +256,36 @@ internal class Settings: NSStackView, Settings_v {
         return view
     }
     
-    @objc private func changeCurve(_ sender: NSSlider) {
-        guard var curve = self.presets.first(where: { $0.name == self.editingPreset })?.curve else { return }
-        let value = sender.doubleValue.rounded()
-        if sender.tag == 0 {
-            curve.start = value
-        } else {
-            curve.max = value
-        }
-        self.savePresets(FanPresets.setCurve(curve, of: self.editingPreset, in: self.presets))
+    // Sliders update their label while dragging and save once, on release, without rebuilding the section.
+    private var sliderReleased: Bool {
+        NSApp.currentEvent?.type != .leftMouseDragged
     }
     
-    private func savePresets(_ presets: [FanPreset]) {
+    private func sliderLabel(_ slider: NSSlider) -> NSTextField? {
+        (slider.superview as? NSStackView)?.arrangedSubviews.last as? NSTextField
+    }
+    
+    @objc private func changeCurve(_ sender: NSSlider) {
+        guard let current = self.presets.first(where: { $0.name == self.editingPreset })?.curve else { return }
+        let value = sender.doubleValue.rounded()
+        let curve = sender.tag == 0 ? FanPresets.moveCurve(current, start: value) : FanPresets.moveCurve(current, max: value)
+        let shown = sender.tag == 0 ? curve.start : curve.max
+        self.sliderLabel(sender)?.stringValue = "\(Int(shown)) °C"
+        guard self.sliderReleased else { return }
+        sender.doubleValue = shown
+        self.savePresets(FanPresets.setCurve(curve, of: self.editingPreset, in: self.presets), rebuild: false)
+    }
+    
+    private func savePresets(_ presets: [FanPreset], rebuild: Bool = true, renamed: (from: String, to: String)? = nil) {
         self.presets = presets
         if let data = FanPresets.encode(presets) {
             Store.shared.set(key: "fan_presets", value: data)
         }
-        NotificationCenter.default.post(name: .fanPresetsChanged, object: nil)
-        self.presetsEditor()
+        let info = renamed.map { ["from": $0.from, "to": $0.to] }
+        NotificationCenter.default.post(name: .fanPresetsChanged, object: nil, userInfo: info)
+        if rebuild {
+            self.presetsEditor()
+        }
     }
     
     @objc private func selectEditingPreset(_ sender: NSPopUpButton) {
@@ -302,16 +319,26 @@ internal class Settings: NSStackView, Settings_v {
             }
             return
         }
+        let from = self.editingPreset
         self.editingPreset = sender.stringValue.trimmingCharacters(in: .whitespaces)
-        self.savePresets(presets)
+        self.savePresets(presets, renamed: (from, self.editingPreset))
     }
     
     @objc private func changePercent(_ sender: NSSlider) {
         let value = Int(sender.doubleValue.rounded())
+        self.sliderLabel(sender)?.stringValue = "\(value)%"
+        if sender.tag < 0 {
+            // The base percent drops per-fan adjustments, so every fan slider follows it.
+            self.fanPercentSliders.forEach { slider in
+                slider.doubleValue = Double(value)
+                self.sliderLabel(slider)?.stringValue = "\(value)%"
+            }
+        }
+        guard self.sliderReleased else { return }
         let presets = sender.tag < 0
             ? FanPresets.setPercent(value, of: self.editingPreset, in: self.presets)
             : FanPresets.setPercent(value, fanId: sender.tag, of: self.editingPreset, in: self.presets)
-        self.savePresets(presets)
+        self.savePresets(presets, rebuild: false)
     }
     
     @objc private func toggleSensor(_ sender: NSControl) {

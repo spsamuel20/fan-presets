@@ -37,6 +37,8 @@ internal class Popup: PopupWrapper {
     private var presets: [FanPreset] = FanPresets.defaults
     private var activePreset: String? = nil // nil = "Personalizado"
     private var presetButton: NSPopUpButton? = nil
+    private var presetLabel: NSTextField? = nil
+    private var presetStatusReset: DispatchWorkItem? = nil
     private var lastHottest: Double? = nil
     private var curvePercent: Int? = nil // last percent sent by a curve preset
     private var fanViews: [FanView] { self.list.values.compactMap { $0 as? FanView } }
@@ -71,7 +73,7 @@ internal class Popup: PopupWrapper {
         NotificationCenter.default.addObserver(self, selector: #selector(self.checkFanModesAndResetFtst), name: .checkFanModes, object: nil)
         #endif
         NotificationCenter.default.addObserver(self, selector: #selector(self.manualFanControl), name: .fanManualControl, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(self.reloadPresets), name: .fanPresetsChanged, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(self.reloadPresets(_:)), name: .fanPresetsChanged, object: nil)
     }
     
     deinit {
@@ -270,23 +272,49 @@ internal class Popup: PopupWrapper {
         
         row.addArrangedSubview(label)
         row.addArrangedSubview(button)
+        self.presetLabel = label
         self.presetButton = button
         self.reloadPresets()
-        
+
         return row
     }
-    
-    @objc private func reloadPresets() {
+
+    // Edits from settings: a renamed active preset stays active, and an edited one is sent to the fans.
+    @objc private func reloadPresets(_ notification: Notification? = nil) {
+        let old = self.presets
         self.presets = FanPresets.decode(Store.shared.data(key: "fan_presets"))
-        guard let button = self.presetButton else { return }
-        button.removeAllItems()
-        self.presets.forEach { button.addItem(withTitle: $0.name) }
-        button.addItem(withTitle: "Personalizado")
-        button.lastItem?.isEnabled = false
+        if let from = notification?.userInfo?["from"] as? String, let to = notification?.userInfo?["to"] as? String,
+           self.activePreset == from {
+            self.activePreset = to
+        }
         if let name = self.activePreset, !self.presets.contains(where: { $0.name == name }) {
             self.activePreset = nil
         }
-        self.showActivePreset()
+        if let button = self.presetButton {
+            button.removeAllItems()
+            self.presets.forEach { button.addItem(withTitle: $0.name) }
+            button.addItem(withTitle: "Personalizado")
+            button.lastItem?.isEnabled = false
+            self.showActivePreset()
+        }
+        if notification != nil, notification?.userInfo?["from"] == nil,
+           let preset = FanPresets.reapply(active: self.activePreset, old: old, new: self.presets) {
+            self.apply(preset)
+        }
+    }
+
+    // Shows "Aplicando…" while the helper works (the first unlock takes a few seconds) and
+    // a failure in place of the label, so no modal window interrupts the popup.
+    private func showPresetStatus(_ status: String?, error: String? = nil) {
+        self.presetStatusReset?.cancel()
+        self.presetButton?.isEnabled = status == nil || error != nil
+        self.presetLabel?.stringValue = status ?? "Preset"
+        self.presetLabel?.textColor = error == nil ? .labelColor : .systemRed
+        self.presetLabel?.toolTip = error
+        guard error != nil else { return }
+        let reset = DispatchWorkItem { [weak self] in self?.showPresetStatus(nil) }
+        self.presetStatusReset = reset
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6, execute: reset)
     }
     
     private func showActivePreset() {
@@ -332,14 +360,17 @@ internal class Popup: PopupWrapper {
     
     @objc private func choosePreset(_ sender: NSPopUpButton) {
         guard self.presets.indices.contains(sender.indexOfSelectedItem) else { return }
-        let preset = self.presets[sender.indexOfSelectedItem]
-        
+        self.apply(self.presets[sender.indexOfSelectedItem])
+    }
+
+    private func apply(_ preset: FanPreset) {
         guard SMCHelper.shared.isInstalled else {
             self.showActivePreset()
-            showAlert("No se pudo aplicar \(preset.name)", "El helper de ventiladores no está instalado o aprobado.", .warning)
+            self.showPresetStatus("No se aplicó", error: "\(preset.name): el helper de ventiladores no está instalado o aprobado.")
             return
         }
-        
+
+        self.showPresetStatus("Aplicando…")
         NotificationCenter.default.post(name: .fanManualControl, object: nil)
         
         let group = DispatchGroup()
@@ -367,9 +398,10 @@ internal class Popup: PopupWrapper {
                 if preset.isAutomatic {
                     NotificationCenter.default.post(name: .checkFanModes, object: nil)
                 }
+                self.showPresetStatus(nil)
             } else {
                 self.activePreset = nil
-                showAlert("No se pudo aplicar \(preset.name)", "El helper no confirmó el cambio de los ventiladores.", .warning)
+                self.showPresetStatus("No se aplicó", error: "\(preset.name): el helper no confirmó el cambio de los ventiladores.")
             }
             self.showActivePreset()
         }

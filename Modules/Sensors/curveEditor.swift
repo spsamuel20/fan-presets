@@ -2,8 +2,9 @@
 //  curveEditor.swift
 //  Sensors
 //
-//  Chart opened from the fans separator: drag the curve's two points and the
-//  thermal-guard line on the same temperature axis.
+//  Chart opened from the fans separator, Lightroom style: click the curve to add a
+//  point, drag a point to move it, drag it out of the chart (or press Delete) to remove
+//  it. The red line is the thermal-guard limit on the same temperature axis.
 //
 
 import Cocoa
@@ -11,22 +12,31 @@ import Kit
 
 internal class CurveEditorView: NSView {
     // nil when no preset has a curve: only the guard line can be moved.
-    internal var curve: FanCurve? { didSet { self.needsDisplay = true } }
-    internal var limit: Int = 90 { didSet { self.needsDisplay = true } }
+    internal var curve: FanCurve? {
+        didSet {
+            self.needsDisplay = true
+            self.onPointsChanged?(self.curve?.points.count ?? 0)
+        }
+    }
+    internal var limit: Int = FanPresets.defaultGuardLimit { didSet { self.needsDisplay = true } }
     internal var hottest: Double? { didSet { self.needsDisplay = true } }
     // The live dot sits on the curve only when the fans are really following it.
     internal var curveActive: Bool = false { didSet { self.needsDisplay = true } }
-    // Called once per drag, on release.
+    // Called once per edit: on mouse release or on each key press.
     internal var onChange: ((FanCurve?, Int) -> Void)?
-    
-    private enum Handle {
-        case start, max, limit
+    internal var onPointsChanged: ((Int) -> Void)?
+
+    private enum Handle: Equatable {
+        case point(Int), limit
     }
     private var dragging: Handle? = nil
-    // Keyboard and VoiceOver move this one: Tab switches, arrows move 1 °C.
+    private var hovered: Handle? = nil
+    private var removing: Bool = false // a point dragged out of the chart is removed on release
+    // Keyboard and VoiceOver move this one: Tab switches, arrows move it, Delete removes a point.
     private var focused: Handle = .limit
-    private let inset = NSEdgeInsets(top: 22, left: 34, bottom: 24, right: 12)
-    
+    private var showsFocus: Bool = false // only after a key press, never on mouse use
+    private let inset = NSEdgeInsets(top: 28, left: 38, bottom: 24, right: 20)
+
     private var plot: NSRect {
         NSRect(
             x: self.inset.left,
@@ -35,86 +45,95 @@ internal class CurveEditorView: NSView {
             height: self.bounds.height - self.inset.top - self.inset.bottom
         )
     }
-    
+
     private func x(_ temperature: Double) -> CGFloat {
         self.plot.minX + CGFloat(FanPresets.chartFraction(temperature)) * self.plot.width
     }
-    
-    private func y(_ percent: Int) -> CGFloat {
+
+    private func y(_ percent: Double) -> CGFloat {
         self.plot.minY + CGFloat(percent) / 100 * self.plot.height
     }
-    
+
     private func temperature(_ x: CGFloat) -> Double {
         FanPresets.chartTemperature(Double((x - self.plot.minX) / self.plot.width))
     }
-    
+
+    private func percent(_ y: CGFloat) -> Double {
+        Double((y - self.plot.minY) / self.plot.height * 100).rounded()
+    }
+
+    private func center(_ point: CurvePoint) -> NSPoint {
+        NSPoint(x: self.x(point.temperature), y: self.y(point.percent))
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        self.trackingAreas.forEach { self.removeTrackingArea($0) }
+        self.addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+    }
+
     // MARK: - Drawing
-    
+
     override func draw(_ dirtyRect: NSRect) {
         let plot = self.plot
-        
-        // Grid: every 10 °C and every 50 %.
-        NSColor.separatorColor.setStroke()
-        for t in stride(from: 40.0, through: 100, by: 10) {
-            let path = NSBezierPath()
-            path.move(to: NSPoint(x: self.x(t), y: plot.minY))
-            path.line(to: NSPoint(x: self.x(t), y: plot.maxY))
-            path.lineWidth = 0.5
-            path.stroke()
-            self.text("\(Int(t))°", at: NSPoint(x: self.x(t), y: plot.minY - 15), align: .center)
+
+        // Grid: every 10 °C and every 25 %, quiet enough to read the curve over it.
+        for t in stride(from: 30.0, through: 100, by: 10) {
+            self.line(from: NSPoint(x: self.x(t), y: plot.minY), to: NSPoint(x: self.x(t), y: plot.maxY), color: .separatorColor, width: 0.5)
+            if t > 30 {
+                self.text("\(Int(t))°", at: NSPoint(x: self.x(t), y: plot.minY - 16), align: .center)
+            }
         }
-        for p in [0, 50, 100] {
-            let path = NSBezierPath()
-            path.move(to: NSPoint(x: plot.minX, y: self.y(p)))
-            path.line(to: NSPoint(x: plot.maxX, y: self.y(p)))
-            path.lineWidth = 0.5
-            path.stroke()
-            self.text("\(p)%", at: NSPoint(x: plot.minX - 4, y: self.y(p) - 6), align: .right)
+        for p in stride(from: 0.0, through: 100, by: 25) {
+            self.line(from: NSPoint(x: plot.minX, y: self.y(p)), to: NSPoint(x: plot.maxX, y: self.y(p)), color: .separatorColor, width: 0.5)
+            if Int(p) % 50 == 0 {
+                self.text("\(Int(p))%", at: NSPoint(x: plot.minX - 6, y: self.y(p) - 6), align: .right)
+            }
         }
-        
-        // Thermal guard: everything right of the line sends the fans to maximum.
+
+        // Thermal guard: right of the line the fans go to maximum (after 10 s there).
         let limitX = self.x(Double(self.limit))
-        NSColor.systemRed.withAlphaComponent(0.08).setFill()
+        NSColor.systemRed.withAlphaComponent(0.07).setFill()
         NSRect(x: limitX, y: plot.minY, width: plot.maxX - limitX, height: plot.height).fill()
-        let limitPath = NSBezierPath()
-        limitPath.move(to: NSPoint(x: limitX, y: plot.minY))
-        limitPath.line(to: NSPoint(x: limitX, y: plot.maxY))
-        limitPath.lineWidth = self.dragging == .limit ? 2.5 : 1.5
-        NSColor.systemRed.setStroke()
-        limitPath.stroke()
-        let label = "Protección \(self.limit)°"
-        let half = (label as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 9, weight: .medium)]).width / 2
-        let labelX = Swift.min(Swift.max(limitX, half + 2), self.bounds.width - half - 2)
-        self.text(label, at: NSPoint(x: labelX, y: plot.maxY + 5), align: .center, color: .systemRed)
-        
-        // Curve: minimum until start, a line up to 100 % at max, then flat.
+        let limitActive = self.dragging == .limit || self.hovered == .limit
+        self.line(from: NSPoint(x: limitX, y: plot.minY), to: NSPoint(x: limitX, y: plot.maxY), color: .systemRed, width: limitActive ? 2.5 : 1.5)
+        let tag = self.limitTag()
+        NSColor.systemRed.withAlphaComponent(limitActive ? 1 : 0.9).setFill()
+        NSBezierPath(roundedRect: tag, xRadius: tag.height / 2, yRadius: tag.height / 2).fill()
+        self.text("Protección \(self.limit)°", at: NSPoint(x: tag.midX, y: tag.minY + 3), align: .center, color: .white, weight: .semibold)
+
+        // Curve: smooth through every point, sampled every half degree.
         if let curve = self.curve {
             let path = NSBezierPath()
-            path.move(to: NSPoint(x: plot.minX, y: self.y(0)))
-            path.line(to: NSPoint(x: self.x(curve.start), y: self.y(0)))
-            path.line(to: NSPoint(x: self.x(curve.max), y: self.y(100)))
-            path.line(to: NSPoint(x: plot.maxX, y: self.y(100)))
+            path.move(to: NSPoint(x: plot.minX, y: self.y(FanPresets.curveValue(curve, temperature: FanPresets.chartRange.lowerBound))))
+            for tenth in stride(from: 305, through: 1000, by: 5) {
+                let t = Double(tenth) / 10
+                path.line(to: NSPoint(x: self.x(t), y: self.y(FanPresets.curveValue(curve, temperature: t))))
+            }
             path.lineWidth = 2
             path.lineJoinStyle = .round
             NSColor.controlAccentColor.setStroke()
             path.stroke()
-            self.handle(at: NSPoint(x: self.x(curve.start), y: self.y(0)), active: self.dragging == .start)
-            self.handle(at: NSPoint(x: self.x(curve.max), y: self.y(100)), active: self.dragging == .max)
-            if let dragging = self.dragging, dragging != .limit {
-                let t = dragging == .start ? curve.start : curve.max
-                let p = dragging == .start ? 0 : 100
-                self.text("\(Int(t))°", at: NSPoint(x: self.x(t), y: self.y(p) + (p == 0 ? 8 : -20)), align: .center, color: .controlAccentColor)
+
+            for (index, point) in curve.points.enumerated() {
+                let handle = Handle.point(index)
+                let fading = self.removing && self.dragging == handle
+                self.handle(at: self.center(point), size: self.dragging == handle ? 7 : (self.hovered == handle ? 6.5 : 5.5), fading: fading)
+            }
+            if case .point(let index) = self.dragging, let point = curve.points[safe: index] {
+                self.pill(self.removing ? "Soltar para borrar" : "\(Int(point.temperature))° · \(Int(point.percent))%", above: self.center(point))
             }
         }
-        
-        // Where the hottest CPU/GPU sensor is now, and the fan percent the curve gives it.
+
+        // Where the hottest CPU/GPU sensor is now; on the curve only if the fans follow it.
         if let hottest = self.hottest, FanPresets.chartRange.contains(hottest) {
             let following = self.curveActive ? self.curve : nil
-            let top = following.map { NSPoint(x: self.x(hottest), y: self.y(FanPresets.curvePercent($0, temperature: hottest))) }
+            let top = following.map { NSPoint(x: self.x(hottest), y: self.y(FanPresets.curveValue($0, temperature: hottest))) }
             let dash = NSBezierPath()
             dash.move(to: NSPoint(x: self.x(hottest), y: plot.minY))
             dash.line(to: top ?? NSPoint(x: self.x(hottest), y: plot.maxY))
-            dash.setLineDash([2, 2], count: 2, phase: 0)
+            dash.setLineDash([2, 3], count: 2, phase: 0)
+            dash.lineWidth = 1
             NSColor.secondaryLabelColor.setStroke()
             dash.stroke()
             if let top {
@@ -122,38 +141,66 @@ internal class CurveEditorView: NSView {
                 NSBezierPath(ovalIn: NSRect(x: top.x - 3, y: top.y - 3, width: 6, height: 6)).fill()
             }
         }
-        
-        if self.window?.firstResponder === self {
-            self.focusRing(self.focused).stroke()
+
+        if self.showsFocus && self.window?.firstResponder === self {
+            NSColor.keyboardFocusIndicatorColor.setStroke()
+            let ring = NSBezierPath(ovalIn: self.focusRect(self.focused))
+            ring.lineWidth = 2
+            ring.stroke()
         }
     }
-    
-    private func focusRing(_ handle: Handle) -> NSBezierPath {
-        NSColor.keyboardFocusIndicatorColor.setStroke()
-        let center: NSPoint
+
+    private func limitTag() -> NSRect {
+        let label = "Protección \(self.limit)°"
+        let width = (label as NSString).size(withAttributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 9, weight: .semibold)]).width + 12
+        let x = Swift.min(Swift.max(self.x(Double(self.limit)) - width / 2, 2), self.bounds.width - width - 2)
+        return NSRect(x: x, y: self.plot.maxY + 6, width: width, height: 15)
+    }
+
+    private func focusRect(_ handle: Handle) -> NSRect {
         switch handle {
-        case .start: center = NSPoint(x: self.x(self.curve?.start ?? 30), y: self.y(0))
-        case .max: center = NSPoint(x: self.x(self.curve?.max ?? 100), y: self.y(100))
-        case .limit: center = NSPoint(x: self.x(Double(self.limit)), y: self.plot.midY)
+        case .point(let index):
+            guard let point = self.curve?.points[safe: index] else { return .zero }
+            let c = self.center(point)
+            return NSRect(x: c.x - 11, y: c.y - 11, width: 22, height: 22)
+        case .limit:
+            return self.limitTag().insetBy(dx: -3, dy: -3)
         }
-        let ring = NSBezierPath(ovalIn: NSRect(x: center.x - 10, y: center.y - 10, width: 20, height: 20))
-        ring.lineWidth = 2
-        return ring
     }
-    
-    private func handle(at point: NSPoint, active: Bool) {
-        let radius: CGFloat = active ? 7 : 5.5
+
+    private func line(from: NSPoint, to: NSPoint, color: NSColor, width: CGFloat) {
+        let path = NSBezierPath()
+        path.move(to: from)
+        path.line(to: to)
+        path.lineWidth = width
+        color.setStroke()
+        path.stroke()
+    }
+
+    private func handle(at point: NSPoint, size radius: CGFloat, fading: Bool) {
         let rect = NSRect(x: point.x - radius, y: point.y - radius, width: radius * 2, height: radius * 2)
-        NSColor.white.setFill()
+        NSColor.white.withAlphaComponent(fading ? 0.4 : 1).setFill()
         NSBezierPath(ovalIn: rect).fill()
-        NSColor.controlAccentColor.setStroke()
         let ring = NSBezierPath(ovalIn: rect)
         ring.lineWidth = 2
+        NSColor.controlAccentColor.withAlphaComponent(fading ? 0.4 : 1).setStroke()
         ring.stroke()
     }
-    
-    private func text(_ string: String, at point: NSPoint, align: NSTextAlignment, color: NSColor = .tertiaryLabelColor) {
-        let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 9, weight: .medium), .foregroundColor: color]
+
+    // Value bubble over the point being dragged, kept inside the chart.
+    private func pill(_ string: String, above point: NSPoint) {
+        let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .medium), .foregroundColor: NSColor.windowBackgroundColor]
+        let size = (string as NSString).size(withAttributes: attributes)
+        var rect = NSRect(x: point.x - size.width / 2 - 6, y: point.y + 12, width: size.width + 12, height: size.height + 4)
+        if rect.maxY > self.bounds.maxY - 2 { rect.origin.y = point.y - 12 - rect.height }
+        rect.origin.x = Swift.min(Swift.max(rect.minX, 2), self.bounds.width - rect.width - 2)
+        NSColor.labelColor.withAlphaComponent(0.85).setFill()
+        NSBezierPath(roundedRect: rect, xRadius: rect.height / 2, yRadius: rect.height / 2).fill()
+        (string as NSString).draw(at: NSPoint(x: rect.minX + 6, y: rect.minY + 2), withAttributes: attributes)
+    }
+
+    private func text(_ string: String, at point: NSPoint, align: NSTextAlignment, color: NSColor = .tertiaryLabelColor, weight: NSFont.Weight = .medium) {
+        let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 9, weight: weight), .foregroundColor: color]
         let size = (string as NSString).size(withAttributes: attributes)
         var origin = point
         if align == .center {
@@ -161,161 +208,272 @@ internal class CurveEditorView: NSView {
         } else if align == .right {
             origin.x -= size.width
         }
+        origin.x = Swift.min(Swift.max(origin.x, 1), self.bounds.width - size.width - 1)
         (string as NSString).draw(at: origin, withAttributes: attributes)
     }
-    
-    // MARK: - Dragging
-    
-    private func handleAt(_ point: NSPoint) -> Handle? {
-        if let curve = self.curve {
-            let start = NSPoint(x: self.x(curve.start), y: self.y(0))
-            let max = NSPoint(x: self.x(curve.max), y: self.y(100))
-            if hypot(point.x - start.x, point.y - start.y) < 10 { return .start }
-            if hypot(point.x - max.x, point.y - max.y) < 10 { return .max }
+
+    // MARK: - Mouse
+
+    private func distance(_ a: NSPoint, _ b: NSPoint) -> CGFloat {
+        hypot(a.x - b.x, a.y - b.y)
+    }
+
+    // Points first (they sit on top), then the guard line or its tag.
+    private func handleAt(_ location: NSPoint) -> Handle? {
+        if let points = self.curve?.points,
+           let index = points.indices.min(by: { self.distance(self.center(points[$0]), location) < self.distance(self.center(points[$1]), location) }),
+           self.distance(self.center(points[index]), location) < 10 {
+            return .point(index)
         }
-        if abs(point.x - self.x(Double(self.limit))) < 6 { return .limit }
+        if self.limitTag().insetBy(dx: -4, dy: -4).contains(location)
+            || (abs(location.x - self.x(Double(self.limit))) < 6 && location.y >= self.plot.minY && location.y <= self.plot.maxY) {
+            return .limit
+        }
         return nil
     }
-    
+
+    private func nearCurve(_ location: NSPoint) -> Bool {
+        guard let curve = self.curve, self.plot.insetBy(dx: -4, dy: -4).contains(location) else { return false }
+        return abs(self.y(FanPresets.curveValue(curve, temperature: self.temperature(location.x))) - location.y) < 8
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        let location = self.convert(event.locationInWindow, from: nil)
+        let hovered = self.handleAt(location)
+        if hovered != self.hovered {
+            self.hovered = hovered
+            self.needsDisplay = true
+        }
+        switch hovered {
+        case .point: NSCursor.openHand.set()
+        case .limit: NSCursor.resizeLeftRight.set()
+        case nil:
+            let canAdd = self.nearCurve(location) && (self.curve?.points.count ?? 0) < FanPresets.maxCurvePoints
+            (canAdd ? NSCursor.crosshair : NSCursor.arrow).set()
+        }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        self.hovered = nil
+        self.needsDisplay = true
+        NSCursor.arrow.set()
+    }
+
     override func mouseDown(with event: NSEvent) {
-        self.dragging = self.handleAt(self.convert(event.locationInWindow, from: nil))
+        self.showsFocus = false
+        self.window?.makeFirstResponder(self)
+        let location = self.convert(event.locationInWindow, from: nil)
+        if let handle = self.handleAt(location) {
+            self.dragging = handle
+        } else if self.nearCurve(location), let curve = self.curve {
+            // Lightroom: a click on the curve adds a point there, already grabbed.
+            let t = self.temperature(location.x)
+            let added = FanPresets.addPoint(curve, temperature: t)
+            if added != curve, let index = added.points.firstIndex(where: { $0.temperature == t }) {
+                self.curve = added
+                self.dragging = .point(index)
+            }
+        }
+        if let dragging = self.dragging {
+            self.focused = dragging
+            if case .point = dragging { NSCursor.closedHand.set() }
+        }
         self.needsDisplay = true
     }
-    
+
     override func mouseDragged(with event: NSEvent) {
         guard let dragging = self.dragging else { return }
-        self.move(dragging, to: self.temperature(self.convert(event.locationInWindow, from: nil).x))
-    }
-    
-    private func move(_ handle: Handle, to t: Double) {
-        switch handle {
-        case .start:
-            if let curve = self.curve { self.curve = FanPresets.moveCurve(curve, start: t) }
-        case .max:
-            if let curve = self.curve { self.curve = FanPresets.moveCurve(curve, max: t) }
+        let location = self.convert(event.locationInWindow, from: nil)
+        switch dragging {
+        case .point(let index):
+            guard let curve = self.curve else { return }
+            // Far above or below the chart: this point goes away on release (if more than 2 are left).
+            self.removing = curve.points.count > 2 && (location.y > self.plot.maxY + 24 || location.y < self.plot.minY - 24)
+            self.curve = FanPresets.movePoint(curve, index: index, temperature: self.temperature(location.x), percent: self.percent(location.y))
         case .limit:
-            self.limit = FanPresets.guardLimit(Int(t))
+            self.limit = FanPresets.guardLimit(Int(self.temperature(location.x)))
         }
         self.updateAccessibility()
     }
-    
-    private func value(_ handle: Handle) -> Double {
-        switch handle {
-        case .start: return self.curve?.start ?? 0
-        case .max: return self.curve?.max ?? 0
-        case .limit: return Double(self.limit)
+
+    override func mouseUp(with event: NSEvent) {
+        guard let dragging = self.dragging else { return }
+        if self.removing, case .point(let index) = dragging, let curve = self.curve {
+            self.curve = FanPresets.removePoint(curve, index: index)
+            self.focused = .limit
         }
-    }
-    
-    // Keyboard: Tab goes to the next handle, left/right arrows move it 1 °C and save.
-    override var acceptsFirstResponder: Bool { true }
-    
-    override func becomeFirstResponder() -> Bool {
+        self.dragging = nil
+        self.removing = false
         self.needsDisplay = true
-        return true
+        self.updateAccessibility()
+        self.onChange?(self.curve, self.limit)
+        self.mouseMoved(with: event)
     }
-    
+
+    // MARK: - Keyboard and VoiceOver
+
+    override var acceptsFirstResponder: Bool { true }
+
     override func resignFirstResponder() -> Bool {
         self.needsDisplay = true
         return true
     }
-    
+
+    private var handles: [Handle] {
+        (self.curve?.points.indices.map { Handle.point($0) } ?? []) + [.limit]
+    }
+
     override func keyDown(with event: NSEvent) {
+        self.showsFocus = true
         switch event.keyCode {
         case 48: // tab
-            let order: [Handle] = self.curve == nil ? [.limit] : [.start, .max, .limit]
+            let order = self.handles
             let index = order.firstIndex(of: self.focused) ?? 0
             self.focused = order[(index + 1) % order.count]
             self.needsDisplay = true
             self.updateAccessibility()
-        case 123: self.step(-1)
-        case 124: self.step(1)
+        case 123: self.step(dx: -1, dy: 0)
+        case 124: self.step(dx: 1, dy: 0)
+        case 125: self.step(dx: 0, dy: -1)
+        case 126: self.step(dx: 0, dy: 1)
+        case 51, 117: // delete, forward delete
+            guard case .point(let index) = self.focused, let curve = self.curve else { return }
+            self.curve = FanPresets.removePoint(curve, index: index)
+            self.focused = .limit
+            self.updateAccessibility()
+            self.onChange?(self.curve, self.limit)
         default: super.keyDown(with: event)
         }
     }
-    
-    private func step(_ delta: Double) {
-        self.move(self.focused, to: self.value(self.focused) + delta)
+
+    private func step(dx: Double, dy: Double) {
+        switch self.focused {
+        case .point(let index):
+            guard let curve = self.curve, let point = curve.points[safe: index] else { return }
+            self.curve = FanPresets.movePoint(curve, index: index, temperature: point.temperature + dx, percent: point.percent + dy)
+        case .limit:
+            self.limit = FanPresets.guardLimit(self.limit + Int(dx + dy))
+        }
+        self.updateAccessibility()
         self.onChange?(self.curve, self.limit)
     }
-    
+
     override func accessibilityPerformIncrement() -> Bool {
-        self.step(1)
+        self.step(dx: 1, dy: 0)
         return true
     }
-    
+
     override func accessibilityPerformDecrement() -> Bool {
-        self.step(-1)
+        self.step(dx: -1, dy: 0)
         return true
     }
-    
-    override func mouseUp(with event: NSEvent) {
-        guard self.dragging != nil else { return }
-        self.dragging = nil
-        self.needsDisplay = true
-        self.onChange?(self.curve, self.limit)
-    }
-    
-    override func resetCursorRects() {
-        let plot = self.plot
-        self.addCursorRect(NSRect(x: self.x(Double(self.limit)) - 6, y: plot.minY, width: 12, height: plot.height), cursor: .resizeLeftRight)
-        if let curve = self.curve {
-            self.addCursorRect(NSRect(x: self.x(curve.start) - 10, y: self.y(0) - 10, width: 20, height: 20), cursor: .resizeLeftRight)
-            self.addCursorRect(NSRect(x: self.x(curve.max) - 10, y: self.y(100) - 10, width: 20, height: 20), cursor: .resizeLeftRight)
-        }
-    }
-    
+
     internal func updateAccessibility() {
-        self.window?.invalidateCursorRects(for: self)
         var label = "Protección térmica a \(self.limit) °C."
-        if let curve = self.curve {
-            label = "Curva: ventiladores al mínimo hasta \(Int(curve.start)) °C y al máximo desde \(Int(curve.max)) °C. " + label
+        if let points = self.curve?.points {
+            label = "Curva de \(points.count) puntos: " + points.map { "\(Int($0.percent)) % a \(Int($0.temperature)) °C" }.joined(separator: ", ") + ". " + label
         }
-        let names: [Handle: String] = [.start: "Mínimo hasta", .max: "Máximo desde", .limit: "Protección"]
+        let value: String
+        switch self.focused {
+        case .point(let index):
+            let point = self.curve?.points[safe: index]
+            value = "Punto \(index + 1): \(Int(point?.temperature ?? 0)) °C, \(Int(point?.percent ?? 0)) %"
+        case .limit:
+            value = "Protección: \(self.limit) °C"
+        }
         self.setAccessibilityElement(true)
         self.setAccessibilityRole(.slider)
-        self.setAccessibilityLabel(label + " Tab cambia de punto; flechas lo mueven.")
-        self.setAccessibilityValue("\(names[self.focused] ?? ""): \(Int(self.value(self.focused))) °C")
+        self.setAccessibilityLabel(label + " Tab cambia de punto, flechas lo mueven, Suprimir lo borra.")
+        self.setAccessibilityValue(value)
     }
 }
 
-// Popover content: title, chart and a one-line hint.
+private extension Array {
+    subscript(safe index: Int) -> Element? {
+        self.indices.contains(index) ? self[index] : nil
+    }
+}
+
+// Popover content: title, chart, and a footer with the point count, a hint and Restablecer.
 internal class CurveEditorController: NSViewController {
-    internal let chart = CurveEditorView(frame: NSRect(x: 0, y: 0, width: 300, height: 170))
+    internal let chart = CurveEditorView(frame: NSRect(x: 0, y: 0, width: 340, height: 196))
     private let presetName: String?
-    
+    private let count = NSTextField(labelWithString: "")
+
     internal init(presetName: String?, curve: FanCurve?, limit: Int, hottest: Double?) {
         self.presetName = presetName
         super.init(nibName: nil, bundle: nil)
+        self.chart.onPointsChanged = { [weak self] points in
+            self?.count.stringValue = "\(points) de \(FanPresets.maxCurvePoints) puntos"
+        }
         self.chart.curve = curve
         self.chart.limit = limit
         self.chart.hottest = hottest
         self.chart.updateAccessibility()
     }
-    
+
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
-    
+
     override func loadView() {
-        let title = NSTextField(labelWithString: self.presetName.map { "Curva y protección · \($0)" } ?? "Protección térmica")
-        title.font = NSFont.systemFont(ofSize: 12, weight: .semibold)
-        
+        let title = NSTextField(labelWithString: self.presetName ?? "Protección térmica")
+        title.font = NSFont.systemFont(ofSize: 13, weight: .semibold)
+        let subtitle = NSTextField(labelWithString: "Ventiladores según la temperatura más alta de CPU o GPU")
+        subtitle.font = NSFont.systemFont(ofSize: 11)
+        subtitle.textColor = .secondaryLabelColor
+        let header = NSStackView(views: [title, subtitle])
+        header.orientation = .vertical
+        header.alignment = .leading
+        header.spacing = 2
+
+        self.chart.widthAnchor.constraint(equalToConstant: 340).isActive = true
+        self.chart.heightAnchor.constraint(equalToConstant: 196).isActive = true
+
         let hint = NSTextField(wrappingLabelWithString: self.presetName == nil
-            ? "No hay preset con curva. Arrastra la línea roja para el tope (75–100 °C)."
-            : "Arrastra los puntos para la curva y la línea roja para el tope (75–100 °C).")
-        hint.font = NSFont.systemFont(ofSize: 10)
+            ? "No hay preset con curva. Mueve la línea roja para el tope de protección (75–100 °C)."
+            : "Clic en la curva para agregar un punto, arrástralo para moverlo y sácalo de la gráfica para borrarlo. La línea roja es el tope de protección (75–100 °C).")
+        hint.font = NSFont.systemFont(ofSize: 11)
         hint.textColor = .secondaryLabelColor
-        hint.preferredMaxLayoutWidth = 300
-        
-        self.chart.widthAnchor.constraint(equalToConstant: 300).isActive = true
-        self.chart.heightAnchor.constraint(equalToConstant: 170).isActive = true
-        
-        let stack = NSStackView(views: [title, self.chart, hint])
+        hint.preferredMaxLayoutWidth = 340
+
+        var views: [NSView] = [header, self.chart, hint]
+        if self.presetName != nil {
+            self.count.font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)
+            self.count.textColor = .secondaryLabelColor
+            let reset = NSButton(title: "Restablecer", target: self, action: #selector(self.reset))
+            reset.bezelStyle = .rounded
+            reset.controlSize = .small
+            reset.font = NSFont.systemFont(ofSize: 11)
+            reset.toolTip = "Vuelve a la curva silenciosa: mínimo hasta 70 °C y 100 % a 95 °C"
+            let spacer = NSView()
+            spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+            let footer = NSStackView(views: [self.count, spacer, reset])
+            footer.orientation = .horizontal
+            footer.widthAnchor.constraint(equalToConstant: 340).isActive = true
+            views.append(footer)
+        }
+
+        let stack = NSStackView(views: views)
         stack.orientation = .vertical
         stack.alignment = .leading
-        stack.spacing = 8
-        stack.edgeInsets = NSEdgeInsets(top: 12, left: 12, bottom: 12, right: 12)
+        stack.spacing = 10
+        stack.setCustomSpacing(12, after: header)
+        stack.edgeInsets = NSEdgeInsets(top: 16, left: 16, bottom: 14, right: 16)
+        // Opaque like the Stats popup: the desktop must not show through the chart.
+        stack.wantsLayer = true
         self.view = stack
+    }
+
+    override func viewDidLayout() {
+        super.viewDidLayout()
+        // Re-read on layout so the color follows light and dark mode.
+        self.view.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+    }
+
+    @objc private func reset() {
+        self.chart.curve = FanPresets.defaultCurve
+        self.chart.updateAccessibility()
+        self.chart.onChange?(self.chart.curve, self.chart.limit)
     }
 }

@@ -208,9 +208,12 @@ internal class Settings: NSStackView, Settings_v {
             nameField.target = self
             nameField.action = #selector(self.renamePreset)
             rows.append(PreferencesRow("Nombre", component: nameField))
-            if let curve = preset.curve {
-                rows.append(PreferencesRow("Mínimo hasta (°C)", component: self.curveSlider(curve.start, tag: 0)))
-                rows.append(PreferencesRow("Máximo desde (°C)", component: self.curveSlider(curve.max, tag: 1)))
+            if preset.curve != nil {
+                // One editor per curve: two of them would contradict each other.
+                let note = NSTextField(labelWithString: "Esta curva se edita en la gráfica del popup (ícono a la izquierda de Ventiladores).")
+                note.font = NSFont.systemFont(ofSize: 11)
+                note.textColor = .secondaryLabelColor
+                rows.append(PreferencesRow("Curva", component: note))
             } else {
                 rows.append(PreferencesRow("Todos los ventiladores", component: self.percentSlider(preset.percent, fanId: -1)))
                 self.fanPercentSliders = []
@@ -245,18 +248,6 @@ internal class Settings: NSStackView, Settings_v {
         return view
     }
     
-    private func curveSlider(_ value: Double, tag: Int) -> NSView {
-        let slider = NSSlider(value: value, minValue: FanPresets.chartRange.lowerBound, maxValue: FanPresets.chartRange.upperBound, target: self, action: #selector(self.changeCurve))
-        slider.tag = tag
-        slider.isContinuous = true
-        slider.widthAnchor.constraint(equalToConstant: 130).isActive = true
-        let label = NSTextField(labelWithString: "\(Int(value)) °C")
-        label.widthAnchor.constraint(equalToConstant: 40).isActive = true
-        let view = NSStackView(views: [slider, label])
-        view.spacing = 4
-        return view
-    }
-    
     // Sliders update their label while dragging and save once, on release, without rebuilding the section.
     private var sliderReleased: Bool {
         NSApp.currentEvent?.type != .leftMouseDragged
@@ -264,17 +255,6 @@ internal class Settings: NSStackView, Settings_v {
     
     private func sliderLabel(_ slider: NSSlider) -> NSTextField? {
         (slider.superview as? NSStackView)?.arrangedSubviews.last as? NSTextField
-    }
-    
-    @objc private func changeCurve(_ sender: NSSlider) {
-        guard let current = self.presets.first(where: { $0.name == self.editingPreset })?.curve else { return }
-        let value = sender.doubleValue.rounded()
-        let curve = sender.tag == 0 ? FanPresets.moveCurve(current, start: value) : FanPresets.moveCurve(current, max: value)
-        let shown = sender.tag == 0 ? curve.start : curve.max
-        sender.doubleValue = shown
-        self.sliderLabel(sender)?.stringValue = "\(Int(shown)) °C"
-        guard self.sliderReleased else { return }
-        self.savePresets(FanPresets.setCurve(curve, of: self.editingPreset, in: self.presets), rebuild: false)
     }
     
     private func savePresets(_ presets: [FanPreset], rebuild: Bool = true, renamed: (from: String, to: String)? = nil) {

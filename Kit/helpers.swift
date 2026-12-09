@@ -2393,7 +2393,9 @@ public class ColorBlock: NSView {
 public class PopupButton: NSButton {
     private var callback: (() -> Void)?
     
-    public var currentState: Bool? = nil
+    public var currentState: Bool? = nil {
+        didSet { self.updateAppearance() }
+    }
     
     public init(toolTip: String? = nil, state: Bool? = nil, icon: String = "slider.horizontal.3", action: (() -> Void)? = nil) {
         self.callback = action

@@ -14,7 +14,8 @@ import Kit
 
 extension Notification.Name {
     // A fan was changed by hand (slider, min/max or mode buttons): no preset is active anymore.
-    static let fanManualControl = Notification.Name("fanManualControl")
+    static let fanManualControl = Notification.Name("fanManualControl") // any change of fan control
+    static let fanUserChose = Notification.Name("fanUserChose") // only Sam's own choices: the guard reads it
     // The preset editor saved a new list in fan_presets.
     static let fanPresetsChanged = Notification.Name("fanPresetsChanged")
 }
@@ -35,7 +36,7 @@ internal class Popup: PopupWrapper {
     }
     
     private var presets: [FanPreset] = FanPresets.defaults
-    private var activePreset: String? = nil { // nil = the state in `indicator`
+    private var activePreset: String? = nil { // nil = Manual, or Protección térmica while guardActive
         // Kept across launches; Automático, Manual and Protección térmica are not (see FanPresets.restorable).
         didSet {
             if let name = self.activePreset, name != FanPresets.automaticName {
@@ -47,7 +48,15 @@ internal class Popup: PopupWrapper {
     }
     // Read before anything runs: detecting automatic fans at startup clears the stored value.
     private var presetToRestore: String? = Store.shared.exist(key: "fan_active_preset") ? Store.shared.string(key: "fan_active_preset", defaultValue: "") : nil
-    private var indicator: PresetIndicator = .manual
+    // Set by Sensors from its GuardState; the menu shows "Protección térmica" while it holds.
+    internal var guardActive: Bool = false {
+        didSet {
+            if guardActive != oldValue && self.activePreset == nil {
+                self.showActivePreset()
+            }
+        }
+    }
+    private var indicator: PresetIndicator { self.guardActive ? .protection : .manual }
     private var presetButton: NSPopUpButton? = nil
     private var presetLabel: NSTextField? = nil
     private var presetStatusReset: DispatchWorkItem? = nil
@@ -464,7 +473,6 @@ internal class Popup: PopupWrapper {
     // Hand changes leave no preset active, except when every fan is back to automatic.
     @objc private func manualFanControl() {
         self.showPresetStatus(nil)
-        self.indicator = .manual
         self.curvePercent = nil
         let views = self.fanViews
         self.activePreset = !views.isEmpty && views.allSatisfy({ $0.fan.mode.isAutomatic }) ? FanPresets.automaticName : nil
@@ -474,6 +482,7 @@ internal class Popup: PopupWrapper {
     @objc private func choosePreset(_ sender: NSPopUpButton) {
         guard self.presets.indices.contains(sender.indexOfSelectedItem) else { return }
         self.presetReapply?.cancel()
+        NotificationCenter.default.post(name: .fanUserChose, object: nil)
         self.apply(self.presets[sender.indexOfSelectedItem])
     }
     
@@ -538,14 +547,11 @@ internal class Popup: PopupWrapper {
         // control back to a curve over the guard.
         self.showPresetStatus(nil)
         self.curvePercent = nil
-        if action == .maximum, self.indicator != .protection {
+        if action == .maximum {
             // Remembered so the fans go back to it once cooled down (restoreAfterGuard).
             self.presetBeforeGuard = self.activePreset
         }
         self.activePreset = action == .automatic ? FanPresets.automaticName : nil
-        if action == .maximum {
-            self.indicator = .protection
-        }
         guard !views.isEmpty else { return false }
         views.forEach { view in
             view.applyPreset(rpm: action == .maximum ? Int(view.fan.maxSpeed) : nil) { _ in }
@@ -562,7 +568,6 @@ internal class Popup: PopupWrapper {
     internal func restoreAfterGuard() -> String {
         let preset = FanPresets.restorable(self.presetBeforeGuard, in: self.presets) ?? FanPresets.automatic
         self.presetBeforeGuard = nil
-        self.indicator = .manual
         self.apply(preset)
         return preset.isAutomatic ? "a Automático" : "al preset \(preset.name)"
     }
@@ -1128,6 +1133,7 @@ internal class FanView: NSStackView {
     }
     
     private func manualControl() {
+        NotificationCenter.default.post(name: .fanUserChose, object: nil)
         NotificationCenter.default.post(name: .fanManualControl, object: nil)
     }
     

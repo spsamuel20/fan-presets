@@ -199,6 +199,22 @@ final class PresetsTests: XCTestCase {
         XCTAssertEqual(FanPresets.moveCurve(curve, max: 40), FanCurve(start: 55, max: 56))
     }
     
+    func testGuardLimitStaysBetween75And95() {
+        XCTAssertEqual(FanPresets.guardLimit(90), 90)
+        XCTAssertEqual(FanPresets.guardLimit(60), 75)
+        XCTAssertEqual(FanPresets.guardLimit(120), 95)
+    }
+    
+    func testChartMapsTemperatureBothWays() {
+        XCTAssertEqual(FanPresets.chartFraction(30), 0)
+        XCTAssertEqual(FanPresets.chartFraction(100), 1)
+        XCTAssertEqual(FanPresets.chartFraction(65), 0.5)
+        XCTAssertEqual(FanPresets.chartTemperature(0.5), 65)
+        XCTAssertEqual(FanPresets.chartTemperature(0.503), 65)
+        XCTAssertEqual(FanPresets.chartTemperature(-0.2), 30)
+        XCTAssertEqual(FanPresets.chartTemperature(1.4), 100)
+    }
+    
     func testHottestIgnoresFailedReads() {
         XCTAssertEqual(FanPresets.hottest([0, 61, -1, 58]), 61)
         XCTAssertNil(FanPresets.hottest([0, -3]))

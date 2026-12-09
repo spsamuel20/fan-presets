@@ -263,7 +263,12 @@ internal class Popup: PopupWrapper {
         
         let label: NSTextField = TextView()
         label.stringValue = "Preset"
-        
+        // Fixed width: the status texts must not push the pop-up button sideways.
+        let width = ["Preset", "Aplicando…", "No se aplicó"].map {
+            NSAttributedString(string: $0, attributes: [.font: label.font ?? NSFont.systemFont(ofSize: 12)]).size().width
+        }.max() ?? 0
+        label.widthAnchor.constraint(equalToConstant: ceil(width) + 4).isActive = true
+
         let button = NSPopUpButton(frame: .zero, pullsDown: false)
         button.autoenablesItems = false
         button.controlSize = .small
@@ -379,7 +384,12 @@ internal class Popup: PopupWrapper {
             return
         }
         
-        self.showPresetStatus("Aplicando…")
+        // "Aplicando…" only when the helper is slow (the first unlock takes seconds); a quick
+        // change finishes before it shows, so the label does not flash.
+        self.showPresetStatus(nil)
+        let slow = DispatchWorkItem { [weak self] in self?.showPresetStatus("Aplicando…") }
+        self.presetStatusReset = slow
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: slow)
         NotificationCenter.default.post(name: .fanManualControl, object: nil)
         // The notification above clears the preset (it also comes from hand changes); keep the
         // chosen one on screen while the helper works, so the menu does not flash "Personalizado".
@@ -983,7 +993,11 @@ internal class FanView: NSStackView {
             self.fan.customSpeed = rpm
         }
         self.modeButtons?.show(mode)
-        self.toggleControlView(mode == .forced)
+        // Only when the slider row really appears or goes: re-adding it resizes the popup
+        // on every preset change, which made the rows jump.
+        if (self.controlView?.superview != nil) != (mode == .forced) {
+            self.toggleControlView(mode == .forced)
+        }
         self.debouncer?.cancel()
         if let rpm {
             self.slider?.doubleValue = Double(rpm)

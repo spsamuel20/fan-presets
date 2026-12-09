@@ -43,6 +43,7 @@ internal class Popup: PopupWrapper {
     private var presetReapply: DispatchWorkItem? = nil
     private var curveButton: NSView? = nil
     private var curvePopover: NSPopover? = nil
+    private var curveEditorPreset: String? = nil // preset the open chart edits
     private var lastHottest: Double? = nil
     private var curvePercent: Int? = nil // last percent sent by a curve preset
     private var fanViews: [FanView] { self.list.values.compactMap { $0 as? FanView } }
@@ -318,6 +319,10 @@ internal class Popup: PopupWrapper {
             self.presets.forEach { button.addItem(withTitle: $0.name) }
             self.showActivePreset()
         }
+        // An open chart follows edits made in settings, so its next save does not undo them.
+        if (notification?.object as AnyObject?) !== self, let editor = self.curveEditor {
+            editor.chart.curve = self.presets.first(where: { $0.name == self.curveEditorPreset })?.curve
+        }
         guard notification != nil, notification?.userInfo?["from"] == nil else { return }
         // A deleted active preset hands the fans back to macOS; an edited one is re-sent once
         // the edits stop, so key repeats and clicks do not queue a burst of helper calls.
@@ -363,8 +368,9 @@ internal class Popup: PopupWrapper {
     // Curve presets: re-target the fans on every reading, with hysteresis.
     private func followCurve(_ values: [Sensor_p]) {
         self.lastHottest = FanPresets.hottest(values.filter({ $0.type == .temperature && ($0.group == .CPU || $0.group == .GPU) }).map({ $0.value }))
-        if let editor = self.curvePopover?.contentViewController as? CurveEditorController, self.curvePopover?.isShown == true {
+        if let editor = self.curveEditor {
             editor.chart.hottest = self.lastHottest
+            editor.chart.curveActive = self.curveEditorPreset != nil && self.activePreset == self.curveEditorPreset
         }
         guard let name = self.activePreset, let curve = self.presets.first(where: { $0.name == name })?.curve,
               let hottest = self.lastHottest else { return }
@@ -396,14 +402,20 @@ internal class Popup: PopupWrapper {
         let preset = active ?? self.presets.first(where: { $0.curve != nil })
         let limit = FanPresets.guardLimit(Store.shared.int(key: "fan_guard_limit", defaultValue: 90))
         let controller = CurveEditorController(presetName: preset?.name, curve: preset?.curve, limit: limit, hottest: self.lastHottest)
+        controller.chart.curveActive = preset != nil && preset?.name == self.activePreset
         controller.chart.onChange = { [weak self] curve, limit in
             self?.saveCurve(preset?.name, curve: curve, limit: limit)
         }
+        self.curveEditorPreset = preset?.name
         let popover = NSPopover()
         popover.behavior = .transient
         popover.contentViewController = controller
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minX)
         self.curvePopover = popover
+    }
+    
+    private var curveEditor: CurveEditorController? {
+        self.curvePopover?.isShown == true ? self.curvePopover?.contentViewController as? CurveEditorController : nil
     }
     
     private func saveCurve(_ name: String?, curve: FanCurve?, limit: Int) {

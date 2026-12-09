@@ -145,19 +145,19 @@ public enum FanPresets {
     public static func guardLimit(_ value: Int) -> Int {
         Swift.max(75, Swift.min(95, value))
     }
-
+    
     // Curve chart: temperatures from 30 to 100 °C across the width, in whole degrees.
     public static let chartRange: ClosedRange<Double> = 30...100
-
+    
     public static func chartFraction(_ temperature: Double) -> Double {
         (temperature - chartRange.lowerBound) / (chartRange.upperBound - chartRange.lowerBound)
     }
-
+    
     public static func chartTemperature(_ fraction: Double) -> Double {
         let value = chartRange.lowerBound + fraction * (chartRange.upperBound - chartRange.lowerBound)
         return Swift.max(chartRange.lowerBound, Swift.min(chartRange.upperBound, value.rounded()))
     }
-
+    
     // Curve sliders: the one being moved stops 1 °C before the other, so the curve never becomes a step.
     public static func moveCurve(_ curve: FanCurve, start: Double) -> FanCurve {
         FanCurve(start: Swift.min(start, curve.max - 1), max: curve.max)

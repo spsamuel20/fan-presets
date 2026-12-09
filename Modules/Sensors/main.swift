@@ -192,7 +192,7 @@ public class Sensors: Module {
             case let widget as StackWidget:
                 var list: [Stack_t] = []
                 var tips: [String] = []
-
+                
                 value.sensors.forEach { (s: Sensor_p) in
                     if s.state {
                         var value = s.formattedMiniValue
@@ -209,7 +209,7 @@ public class Sensors: Module {
                         tips.append("\(s.name): \(s.formattedValue)")
                     }
                 }
-
+                
                 widget.setValues(list)
                 let tip = tips.joined(separator: "\n")
                 DispatchQueue.main.async {

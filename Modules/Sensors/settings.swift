@@ -53,7 +53,7 @@ internal class Settings: NSStackView, Settings_v {
         self.fanValueState = FanValue(rawValue: Store.shared.string(key: "\(self.title)_fanValue", defaultValue: self.fanValueState.rawValue)) ?? .percentage
         self.selectedSensor = Store.shared.string(key: "\(self.title)_sensor", defaultValue: self.selectedSensor)
         NotificationCenter.default.addObserver(self, selector: #selector(self.presetsChangedElsewhere(_:)), name: .fanPresetsChanged, object: nil)
-
+        
         self.addArrangedSubview(PreferencesSection([
             PreferencesRow(localizedString("Update interval"), component: selectView(
                 action: #selector(self.changeUpdateInterval),

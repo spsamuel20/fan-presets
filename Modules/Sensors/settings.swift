@@ -188,19 +188,24 @@ internal class Settings: NSStackView, Settings_v {
             self.editingPreset = manual.first?.name ?? ""
         }
         
-        let picker = NSPopUpButton(frame: .zero, pullsDown: false)
-        manual.forEach { picker.addItem(withTitle: $0.name) }
-        picker.selectItem(withTitle: self.editingPreset)
-        picker.target = self
-        picker.action = #selector(self.selectEditingPreset)
+        // Same order as the popup menu: click a row to edit it, drag its handle to reorder.
+        let list = PresetOrderList(names: manual.map { $0.name }, selected: self.editingPreset)
+        list.onSelect = { [weak self] name in
+            self?.editingPreset = name
+            self?.presetsEditor()
+        }
+        list.onMove = { [weak self] from, to in
+            guard let self else { return }
+            // The list skips Automático, which is always first in the stored presets.
+            self.savePresets(FanPresets.move(from: from + 1, to: to + 1, in: self.presets))
+        }
         let controls = NSStackView(views: [
-            picker,
             NSButton(title: "Nuevo", target: self, action: #selector(self.newPreset)),
             NSButton(title: "Borrar", target: self, action: #selector(self.deletePreset))
         ])
         controls.spacing = 4
         
-        var rows: [NSView] = [PreferencesRow("Editar", component: controls)]
+        var rows: [NSView] = [list, PreferencesRow("Editar", component: controls)]
         if let preset = manual.first(where: { $0.name == self.editingPreset }) {
             let nameField = NSTextField(string: preset.name)
             nameField.widthAnchor.constraint(equalToConstant: 160).isActive = true
@@ -273,12 +278,6 @@ internal class Settings: NSStackView, Settings_v {
     @objc private func presetsChangedElsewhere(_ notification: Notification) {
         guard (notification.object as AnyObject?) !== self else { return }
         self.presets = FanPresets.decode(Store.shared.data(key: "fan_presets"))
-        self.presetsEditor()
-    }
-    
-    @objc private func selectEditingPreset(_ sender: NSPopUpButton) {
-        guard let name = sender.titleOfSelectedItem else { return }
-        self.editingPreset = name
         self.presetsEditor()
     }
     
@@ -371,5 +370,131 @@ internal class Settings: NSStackView, Settings_v {
         self.selectedSensor = id
         Store.shared.set(key: "\(self.title)_sensor", value: self.selectedSensor)
         self.selectedHandler(self.selectedSensor)
+    }
+}
+
+// Presets in menu order. Click a row to edit it; drag the handle on the right (or Option + arrow
+// keys) to reorder. Automático is not listed: it is always first.
+private class PresetOrderList: NSView, NSTableViewDataSource, NSTableViewDelegate {
+    var onSelect: ((String) -> Void)?
+    var onMove: ((Int, Int) -> Void)?
+    
+    private let names: [String]
+    private let table = OrderTable()
+    private static let type = NSPasteboard.PasteboardType("eu.exelban.Stats.fan-preset-row")
+    private static let rowHeight: CGFloat = 26
+    
+    init(names: [String], selected: String) {
+        self.names = names
+        super.init(frame: .zero)
+        
+        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("name"))
+        self.table.addTableColumn(column)
+        self.table.headerView = nil
+        self.table.rowHeight = Self.rowHeight
+        self.table.intercellSpacing = NSSize(width: 0, height: 0)
+        self.table.style = .inset
+        self.table.backgroundColor = .clear
+        self.table.dataSource = self
+        self.table.delegate = self
+        self.table.registerForDraggedTypes([Self.type])
+        self.table.draggingDestinationFeedbackStyle = .gap
+        self.table.setAccessibilityLabel("Orden de los presets. Opción y flechas para mover el elegido.")
+        self.table.onOptionArrow = { [weak self] delta in self?.moveSelected(by: delta) }
+        if let index = names.firstIndex(of: selected) {
+            self.table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+        }
+        
+        self.table.translatesAutoresizingMaskIntoConstraints = false
+        self.addSubview(self.table)
+        NSLayoutConstraint.activate([
+            self.table.leadingAnchor.constraint(equalTo: self.leadingAnchor),
+            self.table.trailingAnchor.constraint(equalTo: self.trailingAnchor),
+            self.table.topAnchor.constraint(equalTo: self.topAnchor),
+            self.table.bottomAnchor.constraint(equalTo: self.bottomAnchor),
+            self.heightAnchor.constraint(equalToConstant: CGFloat(names.count) * Self.rowHeight + 8)
+        ])
+    }
+    
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+    
+    func numberOfRows(in tableView: NSTableView) -> Int { self.names.count }
+    
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        let name = NSTextField(labelWithString: self.names[row])
+        name.font = NSFont.systemFont(ofSize: 13)
+        name.lineBreakMode = .byTruncatingTail
+        let handle = NSImageView(image: NSImage(systemSymbolName: "line.3.horizontal", accessibilityDescription: "Arrastrar para reordenar") ?? NSImage())
+        handle.contentTintColor = .tertiaryLabelColor
+        handle.toolTip = "Arrastra para reordenar"
+        let cell = NSTableCellView()
+        [name, handle].forEach {
+            $0.translatesAutoresizingMaskIntoConstraints = false
+            cell.addSubview($0)
+        }
+        name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        NSLayoutConstraint.activate([
+            name.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 6),
+            name.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+            handle.leadingAnchor.constraint(greaterThanOrEqualTo: name.trailingAnchor, constant: 8),
+            handle.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -6),
+            handle.centerYAnchor.constraint(equalTo: cell.centerYAnchor)
+        ])
+        cell.textField = name
+        return cell
+    }
+    
+    func tableViewSelectionDidChange(_ notification: Notification) {
+        guard self.names.indices.contains(self.table.selectedRow) else { return }
+        // Deferred: the editor is rebuilt, and this list with it.
+        let name = self.names[self.table.selectedRow]
+        DispatchQueue.main.async { [weak self] in self?.onSelect?(name) }
+    }
+    
+    func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
+        let item = NSPasteboardItem()
+        item.setString(String(row), forType: Self.type)
+        return item
+    }
+    
+    func tableView(_ tableView: NSTableView, validateDrop info: NSDraggingInfo, proposedRow row: Int, proposedDropOperation dropOperation: NSTableView.DropOperation) -> NSDragOperation {
+        guard info.draggingSource as? NSTableView === self.table else { return [] }
+        if dropOperation == .on {
+            tableView.setDropRow(row, dropOperation: .above)
+        }
+        return .move
+    }
+    
+    func tableView(_ tableView: NSTableView, acceptDrop info: NSDraggingInfo, row: Int, dropOperation: NSTableView.DropOperation) -> Bool {
+        guard let string = info.draggingPasteboard.pasteboardItems?.first?.string(forType: Self.type),
+              let from = Int(string) else { return false }
+        // Dropping "above row" counts the dragged row too: one less when it moves down.
+        let to = row > from ? row - 1 : row
+        guard to != from else { return false }
+        let callback = self.onMove
+        DispatchQueue.main.async { callback?(from, to) }
+        return true
+    }
+    
+    private func moveSelected(by delta: Int) {
+        let from = self.table.selectedRow
+        let to = from + delta
+        guard self.names.indices.contains(from), self.names.indices.contains(to) else { return }
+        self.onMove?(from, to)
+    }
+}
+
+// Table that hands Option + up/down arrow to the list, to reorder without a mouse.
+private class OrderTable: NSTableView {
+    var onOptionArrow: ((Int) -> Void)?
+    
+    override func keyDown(with event: NSEvent) {
+        if event.modifierFlags.contains(.option), event.keyCode == 125 || event.keyCode == 126 {
+            self.onOptionArrow?(event.keyCode == 125 ? 1 : -1)
+            return
+        }
+        super.keyDown(with: event)
     }
 }

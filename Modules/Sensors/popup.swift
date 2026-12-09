@@ -272,6 +272,9 @@ internal class Popup: PopupWrapper {
         row.widthAnchor.constraint(equalToConstant: self.frame.width).isActive = true
         row.heightAnchor.constraint(equalToConstant: row.bounds.height).isActive = true
         row.orientation = .horizontal
+        row.alignment = .centerY
+        row.distribution = .fill
+        row.spacing = 8
         row.edgeInsets = NSEdgeInsets(top: 0, left: Constants.Popup.margins, bottom: 0, right: Constants.Popup.margins)
         
         let label: NSTextField = TextView()
@@ -288,6 +291,8 @@ internal class Popup: PopupWrapper {
         button.font = NSFont.systemFont(ofSize: 12)
         button.target = self
         button.action = #selector(self.choosePreset)
+        // Fills up to the right margin, like the fan controls below, instead of floating mid-row.
+        button.setContentHuggingPriority(.defaultLow, for: .horizontal)
         
         row.addArrangedSubview(label)
         row.addArrangedSubview(button)

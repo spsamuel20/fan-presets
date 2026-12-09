@@ -301,4 +301,13 @@ public enum FanPresets {
         guard name != automaticName else { return presets }
         return presets.filter { $0.name != name }
     }
+    
+    // Drag to reorder: the preset at `from` ends up at `to`. Automático stays first, always.
+    public static func move(from: Int, to: Int, in presets: [FanPreset]) -> [FanPreset] {
+        guard presets.indices.contains(from), from != 0, !presets[from].isAutomatic, from != to else { return presets }
+        var moved = presets
+        let preset = moved.remove(at: from)
+        moved.insert(preset, at: Swift.min(Swift.max(1, to), moved.count))
+        return moved
+    }
 }

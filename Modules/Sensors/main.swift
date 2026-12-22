@@ -127,6 +127,31 @@ public class Sensors: Module {
         
         NotificationCenter.default.addObserver(self, selector: #selector(self.fanChosen), name: .fanUserChose, object: nil)
         fanLog("Stats inició")
+        self.reopenAfterCrash()
+    }
+    
+    // A shell that outlives Stats. No "Stats se cerró" as the last line means it crashed: log the
+    // report macOS wrote and open it again, unless it died within a minute (no crash loop).
+    private func reopenAfterCrash() {
+        let script = """
+        while kill -0 "$1" 2>/dev/null; do sleep 2; done
+        # ASCII pattern: Process decomposes accents in arguments, so an accented one never matches.
+        tail -n 1 "$2" | grep -q "Stats se cerr" && exit 0
+        sleep 8
+        report=$(find "$HOME/Library/Logs/DiagnosticReports" -name 'Stats-*.ips' -mmin -1 | tail -n 1)
+        echo "$(date +%Y-%m-%dT%H:%M:%S%z) caída detectada: ${report:-sin reporte de macOS}" >> "$2"
+        [ $(($(date +%s) - $3)) -gt 60 ] && open "$4"
+        """
+        let watcher = Process()
+        watcher.executableURL = URL(fileURLWithPath: "/bin/sh")
+        watcher.arguments = ["-c", script, "sh", String(getpid()),
+                             FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Stats-fans.log").path,
+                             String(Int(Date().timeIntervalSince1970)), Bundle.main.bundlePath]
+        do {
+            try watcher.run()
+        } catch {
+            fanLog("sin reapertura automática: \(error.localizedDescription)")
+        }
     }
     
     // Only Sam's own choices (a preset, a fan control) arrive here, never the app's re-applies.

@@ -71,46 +71,8 @@ public class Updater {
     }
     
     public func check(force: Bool = false, completion: @escaping (_ result: version_s?, _ error: Error?) -> Void) {
-        if !isConnectedToNetwork() {
-            completion(nil, "No internet connection")
-            return
-        }
-        
-        let diff = (Int(Date().timeIntervalSince1970) - self.lastCheckTS) / 60
-        if !force && diff <= 10 {
-            completion(nil, "last check was \(diff) minutes ago, stopping...")
-            return
-        }
-        
-        defer {
-            self.lastCheckTS = Int(Date().timeIntervalSince1970)
-        }
-        
-        self.fetchRelease(uri: self.server) { (result, err) in
-            guard let result = result, err == nil else {
-                self.fetchRelease(uri: self.github) { (result, err) in
-                    guard let result = result, err == nil else {
-                        completion(nil, err)
-                        return
-                    }
-                    
-                    completion(version_s(
-                        current: self.currentVersion,
-                        latest: result.tag,
-                        newest: isNewestVersion(currentVersion: self.currentVersion, latestVersion: result.tag),
-                        url: result.url
-                    ), nil)
-                }
-                return
-            }
-            
-            completion(version_s(
-                current: self.currentVersion,
-                latest: result.tag,
-                newest: isNewestVersion(currentVersion: self.currentVersion, latestVersion: result.tag),
-                url: result.url
-            ), nil)
-        }
+        // Personal fork: an official release would replace it. Upstream changes come in through git.
+        completion(nil, "updates are disabled in this fork")
     }
     
     private func fetchRelease(uri: URL, completion: @escaping (_ result: (tag: String, url: String)?, _ error: Error?) -> Void) {

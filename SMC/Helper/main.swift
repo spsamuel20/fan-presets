@@ -20,6 +20,24 @@ final class HelperConnectionState {
     private var connections = [NSXPCConnection]()
     private var hadConnection = false
     private var stopping = false
+    private var manual = Set<Int>()
+    
+    // Fans a client left under manual control: handed back to macOS if it goes away (crash).
+    var manualFans: [Int] {
+        self.lock.lock()
+        defer { self.lock.unlock() }
+        return self.manual.sorted()
+    }
+    
+    func track(fan id: Int, automatic: Bool) {
+        self.lock.lock()
+        defer { self.lock.unlock() }
+        if automatic {
+            self.manual.remove(id)
+        } else {
+            self.manual.insert(id)
+        }
+    }
     
     func accept(_ connection: NSXPCConnection) -> Bool {
         self.lock.lock()
@@ -78,6 +96,21 @@ class Helper: NSObject, NSXPCListenerDelegate, HelperProtocol {
             RunLoop.current.run(until: Date(timeIntervalSinceNow: self.shouldQuitCheckInterval))
         }
         self.listener.invalidate()
+        self.releaseFans()
+    }
+    
+    // A clean quit already set them to automatic, so this only acts after a crash or a kill.
+    private func releaseFans() {
+        let fans = self.connectionState.manualFans
+        guard !fans.isEmpty else { return }
+        self.smcQueue.sync {
+            NSLog("client gone with manual fans \(fans), back to automatic")
+            for args in fans.map({ ["fan", "\($0)", "-m", "0"] }) + [["reset"]] {
+                if let error = self.callSMC(args).error, !error.isEmpty {
+                    NSLog("error releasing fans: \(error)")
+                }
+            }
+        }
     }
     
     func listener(_ listener: NSXPCListener, shouldAcceptNewConnection newConnection: NSXPCConnection) -> Bool {
@@ -167,6 +200,7 @@ extension Helper {
     
     func setFanMode(id: Int, mode: Int, completion: (String?) -> Void) {
         self.smcQueue.sync {
+            self.connectionState.track(fan: id, automatic: mode == 0)
             let result = self.callSMC(["fan", "\(id)", "-m", "\(mode)"])
             
             if let error = result.error, !error.isEmpty {
@@ -181,6 +215,7 @@ extension Helper {
     
     func setFanSpeed(id: Int, value: Int, completion: (String?) -> Void) {
         self.smcQueue.sync {
+            self.connectionState.track(fan: id, automatic: false)
             let result = self.callSMC(["fan", "\(id)", "-v", "\(value)"])
             
             if let error = result.error, !error.isEmpty {

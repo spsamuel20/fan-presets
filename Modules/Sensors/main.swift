@@ -34,6 +34,20 @@ internal enum FanStore {
     }
 }
 
+// Fan events in ~/Library/Logs/Stats-fans.log. A "Stats inició" with no "Stats se cerró" before
+// it means a crash; its report is in ~/Library/Logs/DiagnosticReports/Stats-*.ips.
+internal func fanLog(_ message: String) {
+    let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Stats-fans.log")
+    let line = Data("\(ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: .withInternetDateTime)) \(message)\n".utf8)
+    guard let handle = try? FileHandle(forWritingTo: url) else {
+        try? line.write(to: url)
+        return
+    }
+    defer { try? handle.close() }
+    _ = try? handle.seekToEnd()
+    try? handle.write(contentsOf: line)
+}
+
 public class Sensors: Module {
     private var sensorsReader: SensorsReader?
     private let popupView: Popup
@@ -112,6 +126,7 @@ public class Sensors: Module {
         self.setReaders([self.sensorsReader])
         
         NotificationCenter.default.addObserver(self, selector: #selector(self.fanChosen), name: .fanUserChose, object: nil)
+        fanLog("Stats inició")
     }
     
     // Only Sam's own choices (a preset, a fan control) arrive here, never the app's re-applies.
@@ -129,6 +144,7 @@ public class Sensors: Module {
             guard let self else { return }
             let action = self.guardState.step(manual: manual, temperatures: temperatures, limit: limit, now: Date())
             guard action != .none else { return }
+            fanLog("protección térmica: \(action), más caliente \(FanPresets.hottest(temperatures) ?? 0) °C, límite \(limit) °C")
             
             if action == .restore {
                 let restored = self.popupView.restoreAfterGuard()
@@ -164,6 +180,7 @@ public class Sensors: Module {
     // Fail-safe: quitting always hands the fans back to macOS and forgets the manual mode,
     // so the next launch does not believe a preset is still active (H9).
     public override func willTerminate() {
+        fanLog("Stats se cerró")
         guard let reader = self.sensorsReader else { return }
         
         var manual = false

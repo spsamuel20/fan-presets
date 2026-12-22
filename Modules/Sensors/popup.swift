@@ -481,9 +481,12 @@ internal class Popup: PopupWrapper {
     
     @objc private func choosePreset(_ sender: NSPopUpButton) {
         guard self.presets.indices.contains(sender.indexOfSelectedItem) else { return }
+        // Read now: .fanUserChose ends the thermal guard, which rebuilds the menu and moves the selection.
+        let preset = self.presets[sender.indexOfSelectedItem]
         self.presetReapply?.cancel()
         NotificationCenter.default.post(name: .fanUserChose, object: nil)
-        self.apply(self.presets[sender.indexOfSelectedItem])
+        fanLog("preset elegido: \(preset.name)")
+        self.apply(preset)
     }
     
     private func apply(_ preset: FanPreset) {

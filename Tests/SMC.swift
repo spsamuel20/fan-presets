@@ -801,6 +801,13 @@ extension SMCTests {
         state.remove(second)
         XCTAssertTrue(state.beginShutdownIfIdle())
     }
+    func testHelperRemembersOnlyFansLeftInManual() {
+        let state = HelperConnectionState()
+        state.track(fan: 0, automatic: false)
+        state.track(fan: 1, automatic: false)
+        state.track(fan: 0, automatic: true)
+        XCTAssertEqual(state.manualFans, [1])
+    }
     func testHelperConcurrentConnectionBookkeeping() {
         let state = HelperConnectionState()
         let persistent = FakeHelperClientConnection()

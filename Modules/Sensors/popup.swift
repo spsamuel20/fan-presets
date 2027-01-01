@@ -36,18 +36,15 @@ internal class Popup: PopupWrapper {
     }
     
     private var presets: [FanPreset] = FanPresets.defaults
-    private var activePreset: String? = nil { // nil = Manual, or Protección térmica while guardActive
-        // Kept across launches; Automático, Manual and Protección térmica are not (see FanPresets.restorable).
-        didSet {
-            if let name = self.activePreset, name != FanPresets.automaticName {
-                Store.shared.set(key: "fan_active_preset", value: name)
-            } else {
-                Store.shared.remove("fan_active_preset")
-            }
-        }
+    private var activePreset: String? = nil // nil = Manual, or Protección térmica while guardActive
+    // Only Sam's choices change it; sleep, the guard and failures do not (see FanPresets.chosen).
+    private var chosenPreset: FanPreset {
+        get { FanPresets.chosen(Store.shared.string(key: "fan_active_preset", defaultValue: ""), in: self.presets) }
+        set { Store.shared.set(key: "fan_active_preset", value: newValue.name) }
     }
-    // Read before anything runs: detecting automatic fans at startup clears the stored value.
-    private var presetToRestore: String? = Store.shared.exist(key: "fan_active_preset") ? Store.shared.string(key: "fan_active_preset", defaultValue: "") : nil
+    // The next reading with a temperature applies the chosen preset: at launch, on wake, after a lost reading.
+    private var restorePending: Bool = true
+    private var presetRetry: DispatchWorkItem? = nil
     // Set by Sensors from its GuardState; the menu shows "Protección térmica" while it holds.
     internal var guardActive: Bool = false {
         didSet {
@@ -67,7 +64,6 @@ internal class Popup: PopupWrapper {
     private var curveEditorPreset: String? = nil // preset the open chart edits
     private var lastHottest: Double? = nil
     private var lastFanPercent: Double? = nil
-    private var presetBeforeGuard: String? = nil
     private var curvePercent: Int? = nil // last percent sent by a curve preset
     private var fanViews: [FanView] { self.list.values.compactMap { $0 as? FanView } }
     // Fans whose speed can be set (min differs from max): presets and the guard act on these.
@@ -103,11 +99,15 @@ internal class Popup: PopupWrapper {
         NotificationCenter.default.addObserver(self, selector: #selector(self.checkFanModesAndResetFtst), name: .checkFanModes, object: nil)
         #endif
         NotificationCenter.default.addObserver(self, selector: #selector(self.manualFanControl), name: .fanManualControl, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(self.userChose(_:)), name: .fanUserChose, object: nil)
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(self.willSleep), name: NSWorkspace.willSleepNotification, object: nil)
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(self.didWake), name: NSWorkspace.didWakeNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(self.reloadPresets(_:)), name: .fanPresetsChanged, object: nil)
     }
     
     deinit {
         NotificationCenter.default.removeObserver(self)
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
     }
     
     #if arch(arm64)
@@ -250,7 +250,7 @@ internal class Popup: PopupWrapper {
     
     internal func usageCallback(_ values: [Sensor_p]) {
         DispatchQueue.main.async(execute: {
-            self.restoreLastPreset(values)
+            self.restoreChosenPreset(values)
             self.followCurve(values)
             values.filter({ $0 is Sensor }).forEach { (s: Sensor_p) in
                 if let sensor = self.list[s.key] as? SensorView {
@@ -262,12 +262,38 @@ internal class Popup: PopupWrapper {
         })
     }
     
-    // Once per launch, on the first reading with fans: apply the preset chosen before quitting.
-    private func restoreLastPreset(_ values: [Sensor_p]) {
-        guard let saved = self.presetToRestore, values.contains(where: { $0 is Fan }) else { return }
-        self.presetToRestore = nil
-        guard let preset = FanPresets.restorable(saved, in: self.presets) else { return }
+    private func restoreChosenPreset(_ values: [Sensor_p]) {
+        guard self.restorePending, values.contains(where: { $0 is Fan }),
+              FanPresets.hottest(FanStore.cpuGpuTemperatures(values)) != nil else { return }
+        self.restorePending = false
+        let preset = self.chosenPreset
+        guard !preset.isAutomatic else { return } // the fans already are
+        fanLog("vuelve al preset: \(preset.name)")
         self.apply(preset)
+    }
+    
+    // The helper did not answer: try again in a while instead of staying off the chosen preset.
+    private func retryChosenPreset() {
+        fanLog("el helper no confirmó el preset, se reintenta en 30 s")
+        self.presetRetry?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.restorePending = true }
+        self.presetRetry = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 30, execute: work)
+    }
+    
+    // Fail-safe: asleep, the fans belong to macOS; on wake they go back to the chosen preset.
+    @objc private func willSleep() {
+        self.restorePending = false
+        self.presetRetry?.cancel()
+        self.presetReapply?.cancel()
+        guard SMCHelper.shared.isActive(), self.fanViews.contains(where: { !($0.fan.customMode?.isAutomatic ?? true) }) else { return }
+        fanLog("el Mac se duerme: ventiladores en automático")
+        _ = self.applyGuard(.automatic)
+        self.restorePending = false
+    }
+    
+    @objc private func didWake() {
+        self.restorePending = true
     }
     
     private func renderSensors(_ values: [Sensor_p]) {
@@ -338,10 +364,15 @@ internal class Popup: PopupWrapper {
     // Edits from settings: a renamed active preset stays active, and an edited one is sent to the fans.
     @objc private func reloadPresets(_ notification: Notification? = nil) {
         let old = self.presets
+        let chosen = self.chosenPreset.name
         self.presets = FanStore.presets
         if let from = notification?.userInfo?["from"] as? String, let to = notification?.userInfo?["to"] as? String,
            self.activePreset == from {
             self.activePreset = to
+        }
+        if let from = notification?.userInfo?["from"] as? String, let to = notification?.userInfo?["to"] as? String,
+           chosen == from, let preset = self.presets.first(where: { $0.name == to }) {
+            self.chosenPreset = preset
         }
         // A new curve for the active preset is followed on the next reading, without hysteresis.
         if let name = self.activePreset,
@@ -363,9 +394,9 @@ internal class Popup: PopupWrapper {
             editor.chart.curve = self.presets.first(where: { $0.name == self.curveEditorPreset })?.curve
         }
         guard notification != nil, notification?.userInfo?["from"] == nil else { return }
-        // A deleted active preset hands the fans back to macOS; an edited one is re-sent once
+        // A deleted active preset gives way to the default one; an edited one is re-sent once
         // the edits stop, so key repeats and clicks do not queue a burst of helper calls.
-        let preset = deleted ? FanPresets.automatic : FanPresets.reapply(active: self.activePreset, old: old, new: self.presets)
+        let preset = deleted ? self.chosenPreset : FanPresets.reapply(active: self.activePreset, old: old, new: self.presets)
         self.presetReapply?.cancel()
         guard let preset else { return }
         let work = DispatchWorkItem { [weak self] in self?.apply(preset) }
@@ -425,6 +456,7 @@ internal class Popup: PopupWrapper {
                     guard self?.activePreset != nil else { return }
                     self?.activePreset = nil
                     self?.showActivePreset()
+                    self?.retryChosenPreset()
                     _ = showNotification(title: "No se pudo aplicar \(name)", subtitle: "El helper no confirmó el cambio de los ventiladores.")
                 }
             }
@@ -479,12 +511,23 @@ internal class Popup: PopupWrapper {
         self.showActivePreset()
     }
     
+    // Setting every fan to automatic by hand is choosing Automático. Moving one is temporary:
+    // the chosen preset comes back after a sleep, the guard or a relaunch.
+    @objc private func userChose(_ notification: Notification) {
+        self.presetRetry?.cancel()
+        guard notification.userInfo?["automatic"] as? Bool == true, self.fanViews.allSatisfy({ $0.fan.mode.isAutomatic }) else { return }
+        self.chosenPreset = FanPresets.automatic
+        fanLog("preset elegido: \(FanPresets.automaticName) (botón del ventilador)")
+    }
+    
     @objc private func choosePreset(_ sender: NSPopUpButton) {
         guard self.presets.indices.contains(sender.indexOfSelectedItem) else { return }
         // Read now: .fanUserChose ends the thermal guard, which rebuilds the menu and moves the selection.
         let preset = self.presets[sender.indexOfSelectedItem]
         self.presetReapply?.cancel()
         NotificationCenter.default.post(name: .fanUserChose, object: nil)
+        self.chosenPreset = preset
+        self.restorePending = false
         fanLog("preset elegido: \(preset.name)")
         self.apply(preset)
     }
@@ -537,6 +580,7 @@ internal class Popup: PopupWrapper {
             } else {
                 self.activePreset = nil
                 self.showPresetStatus("No se aplicó", error: "\(preset.name): el helper no confirmó el cambio de los ventiladores.")
+                self.retryChosenPreset()
             }
             self.showActivePreset()
         }
@@ -550,10 +594,8 @@ internal class Popup: PopupWrapper {
         // control back to a curve over the guard.
         self.showPresetStatus(nil)
         self.curvePercent = nil
-        if action == .maximum {
-            // Remembered so the fans go back to it once cooled down (restoreAfterGuard).
-            self.presetBeforeGuard = self.activePreset
-        }
+        self.presetRetry?.cancel()
+        self.restorePending = action == .automatic // lost reading: back to the preset when it returns
         self.activePreset = action == .automatic ? FanPresets.automaticName : nil
         guard !views.isEmpty else { return false }
         views.forEach { view in
@@ -566,11 +608,9 @@ internal class Popup: PopupWrapper {
         return true
     }
     
-    // Guard over: back to the preset chosen before it tripped, or to Automático when there was
-    // none (the fans were moved by hand). Returns the name shown in the notification.
+    // Guard over: back to the chosen preset. Returns the name shown in the notification.
     internal func restoreAfterGuard() -> String {
-        let preset = FanPresets.restorable(self.presetBeforeGuard, in: self.presets) ?? FanPresets.automatic
-        self.presetBeforeGuard = nil
+        let preset = self.chosenPreset
         self.apply(preset)
         return preset.isAutomatic ? "a Automático" : "al preset \(preset.name)"
     }
@@ -851,7 +891,6 @@ internal class FanView: NSStackView {
         self.nameAndSpeed()
         self.setupControls()
         
-        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(self.sleepListener), name: NSWorkspace.willSleepNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(self.syncFanSpeed), name: .syncFansControl, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(self.changeHelperState), name: .fanHelperState, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(self.controlCallback), name: .toggleFanControl, object: nil)
@@ -875,7 +914,6 @@ internal class FanView: NSStackView {
     
     deinit {
         self.approvalPollTimer?.invalidate()
-        NSWorkspace.shared.notificationCenter.removeObserver(self)
         NotificationCenter.default.removeObserver(self, name: .syncFansControl, object: nil)
         NotificationCenter.default.removeObserver(self, name: .fanHelperState, object: nil)
         NotificationCenter.default.removeObserver(self, name: .toggleFanControl, object: nil)
@@ -1136,7 +1174,7 @@ internal class FanView: NSStackView {
     }
     
     private func manualControl() {
-        NotificationCenter.default.post(name: .fanUserChose, object: nil)
+        NotificationCenter.default.post(name: .fanUserChose, object: nil, userInfo: ["automatic": self.fan.mode.isAutomatic])
         NotificationCenter.default.post(name: .fanManualControl, object: nil)
     }
     
@@ -1203,15 +1241,6 @@ internal class FanView: NSStackView {
         self.setSpeed(value: Int(self.fan.maxSpeed))
         self.manualControl()
         NotificationCenter.default.post(name: .syncFansControl, object: nil, userInfo: ["speed": Int(self.fan.maxSpeed)])
-    }
-    
-    // Fail-safe: sleeping hands the fans back to macOS; waking does NOT re-apply the
-    // manual speed (H2). setMode(.automatic) also stores the automatic mode.
-    @objc private func sleepListener() {
-        guard SMCHelper.shared.isActive(), let mode = self.fan.customMode, !mode.isAutomatic else { return }
-        
-        self.modeButtons?.setMode(.automatic)
-        NotificationCenter.default.post(name: .checkFanModes, object: nil)
     }
     
     @objc private func syncFanSpeed(_ notification: Notification) {

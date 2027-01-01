@@ -373,6 +373,9 @@ internal class Popup: PopupWrapper {
         if let from = notification?.userInfo?["from"] as? String, let to = notification?.userInfo?["to"] as? String,
            chosen == from, let preset = self.presets.first(where: { $0.name == to }) {
             self.chosenPreset = preset
+        } else if !self.presets.contains(where: { $0.name == chosen }) {
+            // Deleted: save the default, or a later preset with the same name would become the choice.
+            self.chosenPreset = self.chosenPreset
         }
         // A new curve for the active preset is followed on the next reading, without hysteresis.
         if let name = self.activePreset,

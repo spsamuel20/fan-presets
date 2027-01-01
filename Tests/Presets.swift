@@ -290,12 +290,16 @@ final class PresetsTests: XCTestCase {
         XCTAssertEqual(FanPresets.move(from: 2, to: 2, in: FanPresets.defaults), FanPresets.defaults)
     }
     
-    func testRestoresTheLastChosenPresetOnLaunch() {
-        XCTAssertEqual(FanPresets.restorable("Medio", in: FanPresets.defaults)?.name, "Medio")
-        // Automático, nothing saved, or a preset deleted since: macOS keeps control.
-        XCTAssertNil(FanPresets.restorable(FanPresets.automaticName, in: FanPresets.defaults))
-        XCTAssertNil(FanPresets.restorable(nil, in: FanPresets.defaults))
-        XCTAssertNil(FanPresets.restorable("Render", in: FanPresets.defaults))
+    func testGoesBackToTheChosenPresetAndCurvaByDefault() {
+        XCTAssertEqual(FanPresets.chosen("Medio", in: FanPresets.defaults).name, "Medio")
+        XCTAssertTrue(FanPresets.chosen(FanPresets.automaticName, in: FanPresets.defaults).isAutomatic)
+        // Nothing saved, or a preset deleted since.
+        XCTAssertEqual(FanPresets.chosen(nil, in: FanPresets.defaults).name, "Curva")
+        XCTAssertEqual(FanPresets.chosen("Render", in: FanPresets.defaults).name, "Curva")
+        // Curva renamed: any preset with a curve; none left: macOS.
+        let renamed = FanPresets.rename("Curva", to: "Mía", in: FanPresets.defaults)
+        XCTAssertEqual(FanPresets.chosen(nil, in: renamed).name, "Mía")
+        XCTAssertTrue(FanPresets.chosen(nil, in: [FanPresets.automatic]).isAutomatic)
     }
     
     func testFanPercentIsTheFastestFanInItsRange() {
